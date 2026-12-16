@@ -1,0 +1,1312 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AgentCredia Proof of Actor: the HTTP API",
+    "version": "1",
+    "summary": "What a server sends and asks over HTTP, with no SDK.",
+    "description": "This describes what a server without one of our SDKs sends and asks: events, a decision on a route you set to enforce, what you did with it, a review's status, and one visitor's deletion.\n\n**Keys.** A secret key (`ac_sk_...`) goes in the `Authorization` header as `Bearer <key>`. Keep it on your server. The source's key (`ac_pk_...`) goes in the body as `publicKey`, so every event says which source sent it.\n\n**Retries.** Retry only on 429, 502, 503, 504, after at least what `Retry-After` says. Every other answer is final. An event sent again with the same ID is stored once.\n\n**Never in the way.** Send events after your response, in the background. Nothing here blocks by default: a decision names an action, and your code applies it.\n\n**TLS.** Every host accepts TLS 1.3 only.\n\n**What is not sent.** The query string, the request body, `Authorization`, `Cookie`, any header that may carry a credential, and any identifier of a person as itself.",
+    "contact": {
+      "name": "AgentCredia",
+      "email": "hello@agentcredia.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://ingest.agentcredia.com",
+      "description": "The collector"
+    }
+  ],
+  "tags": [
+    {
+      "name": "events",
+      "description": "Reporting what your server saw."
+    },
+    {
+      "name": "decisions",
+      "description": "Asking what your policies decide for a request, on a route you set to enforce."
+    },
+    {
+      "name": "visitors",
+      "description": "Deleting one visitor's data."
+    }
+  ],
+  "paths": {
+    "/v1/events": {
+      "servers": [
+        {
+          "url": "https://ingest.agentcredia.com",
+          "description": "The collector"
+        }
+      ],
+      "post": {
+        "operationId": "sendEvents",
+        "tags": ["events"],
+        "summary": "Send events.",
+        "description": "At most 100 events and 204800 bytes a request. The answer names every event that was not queued; nothing is dropped silently.",
+        "security": [
+          {
+            "secretKey": ["events:write"]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Envelope"
+              },
+              "example": {
+                "version": 1,
+                "sentAt": "2026-12-14T10:00:00.250Z",
+                "publicKey": "ac_pk_example0000000000000000000000000",
+                "events": [
+                  {
+                    "id": "evt_0123456789abcdef",
+                    "kind": "request",
+                    "occurredAt": "2026-12-14T10:00:00.000Z",
+                    "route": "/orders/7",
+                    "routeName": "GET /orders/:id",
+                    "environment": "production",
+                    "facts": {
+                      "request": {
+                        "method": "GET",
+                        "host": "shop.example"
+                      },
+                      "headers": {
+                        "user-agent": "ExampleAgent/1.0 (+https://agent.example/about)",
+                        "accept": "*/*"
+                      },
+                      "network": {
+                        "peerAddress": "203.0.113.9",
+                        "proxy": {
+                          "kind": "direct"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The envelope was read. Events not queued are in `rejected`, each with its code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsAnswer"
+                },
+                "example": {
+                  "accepted": 1,
+                  "rejected": []
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body cannot be read (`invalid`), or it names no source (`missing_source`). Not retried.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one that works now (`unknown_key`). Stop sending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key may not write events (`missing_scope`), or your plan is paused at its limit (`paused`). Stop sending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over a batch limit (`too_large`). Not retried as sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit (`rate_limited`). Retried.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before the next try."
+              }
+            }
+          },
+          "503": {
+            "description": "Nothing could be queued (`unavailable`). Retried.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before the next try."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/decision": {
+      "servers": [
+        {
+          "url": "https://actor.agentcredia.com",
+          "description": "The decision service"
+        }
+      ],
+      "post": {
+        "operationId": "askDecision",
+        "tags": ["decisions"],
+        "summary": "Ask for a decision on one request.",
+        "description": "Ask only on a route you set to enforce in Routes, before your handler runs, with your own time limit (the SDKs use the route's own, 200 ms unless set, never above 2,000 ms). With no answer in time, apply the route's failure setting yourself. The request is classified, your app's policies are decided in their order, and the decision is recorded. The answer's action is for your code to apply.",
+        "security": [
+          {
+            "secretKey": ["decisions:request"]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              },
+              "example": {
+                "version": 1,
+                "publicKey": "ac_pk_example0000000000000000000000000",
+                "sentAt": "2026-12-14T10:00:00.050Z",
+                "route": "POST /orders",
+                "routeKind": "endpoint",
+                "method": "POST",
+                "event": {
+                  "id": "evt_fedcba9876543210",
+                  "kind": "request",
+                  "occurredAt": "2026-12-14T10:00:00.000Z",
+                  "route": "/orders",
+                  "facts": {
+                    "request": {
+                      "method": "POST",
+                      "host": "shop.example"
+                    },
+                    "headers": {
+                      "user-agent": "ExampleAgent/1.0 (+https://agent.example/about)"
+                    },
+                    "network": {
+                      "peerAddress": "203.0.113.9",
+                      "proxy": {
+                        "kind": "direct"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A decision, or a status that carries none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionAnswer"
+                },
+                "example": {
+                  "status": "decided",
+                  "decisionId": "dec_01JD00000000000001",
+                  "result": {
+                    "class": "agent",
+                    "basis": "declared",
+                    "agent": {
+                      "entryId": "example-agent",
+                      "nameBasis": "declared",
+                      "kind": "user_fetcher"
+                    },
+                    "reasons": ["rule.declared.agent_token"],
+                    "versions": {
+                      "engine": "0.2.16",
+                      "rule_set": "2026-12-14.1",
+                      "agent_list": "199"
+                    },
+                    "challengePassed": false,
+                    "addressPosition": "declared_direct"
+                  },
+                  "policy": {
+                    "id": "pol_orders",
+                    "version": 3,
+                    "ruleId": "r1"
+                  },
+                  "action": {
+                    "action": "challenge"
+                  },
+                  "wouldHave": [],
+                  "fallback": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request cannot be read (`invalid`, `missing_source`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one that works now (`unknown_key`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks `decisions:request` (`missing_scope`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is too large (`too_large`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit (`rate_limited`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before the next try."
+              }
+            }
+          },
+          "503": {
+            "description": "No decision could be had in the service's own time (`unavailable`). Apply the route's failure setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before the next try."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/decision/reports": {
+      "servers": [
+        {
+          "url": "https://actor.agentcredia.com",
+          "description": "The decision service"
+        }
+      ],
+      "post": {
+        "operationId": "reportDecisions",
+        "tags": ["decisions"],
+        "summary": "Report what your code did with decisions.",
+        "description": "Sent in the background. `applied` or `not_applied` for an action, and `challenge` with its outcome for a step-up your code ran. A decision with no report is shown as unreported.",
+        "security": [
+          {
+            "secretKey": ["decisions:request"]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionReports"
+              },
+              "example": {
+                "reports": [
+                  {
+                    "decisionId": "dec_01JD00000000000001",
+                    "kind": "applied"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many were kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReportsAnswer"
+                },
+                "example": {
+                  "kept": 1,
+                  "unknown": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a list of reports (`invalid`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one that works now (`unknown_key`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks `decisions:request` (`missing_scope`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over the rate limit (`rate_limited`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before the next try."
+              }
+            }
+          },
+          "503": {
+            "description": "The reports could not be kept (`unavailable`). Retried.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reviews/{reviewId}": {
+      "servers": [
+        {
+          "url": "https://actor.agentcredia.com",
+          "description": "The decision service"
+        }
+      ],
+      "get": {
+        "operationId": "readReviewStatus",
+        "tags": ["decisions"],
+        "summary": "A review's status.",
+        "description": "When a decision's action is `review`, your app holds the request's effect, answers its own client, and asks here for the reviewer's answer, no more often than every 5 seconds. There are no webhooks.",
+        "security": [
+          {
+            "secretKey": ["decisions:request"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review as it stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewStatus"
+                },
+                "example": {
+                  "reviewId": "rev_01JD00000000000001",
+                  "state": "waiting",
+                  "outcome": null,
+                  "expiresAt": "2026-12-14T11:00:00.000Z",
+                  "closedAt": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one that works now (`unknown_key`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key lacks `decisions:request` (`missing_scope`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such review of your app."
+          },
+          "429": {
+            "description": "Asked again within 5 seconds.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before the next try."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/visitors/deletions": {
+      "servers": [
+        {
+          "url": "https://api.agentcredia.com",
+          "description": "The API"
+        }
+      ],
+      "post": {
+        "operationId": "deleteVisitor",
+        "tags": ["visitors"],
+        "summary": "Ask to delete one visitor.",
+        "description": "With a secret key that carries `visitors:delete`, a scope no key is given by default. The request is a job: answered at once with an ID, its state read later. The visitor's counted row stays, with nothing that identifies it, so neither its week's count nor the month's totals change.",
+        "security": [
+          {
+            "secretKey": ["visitors:delete"]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorDeletionRequest"
+              },
+              "example": {
+                "kind": "tag_session",
+                "value": "Sess_0123456789abcdef"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorDeletion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body names no visitor."
+          },
+          "401": {
+            "description": "No key, or not one that works now."
+          },
+          "403": {
+            "description": "The key lacks `visitors:delete`."
+          }
+        }
+      }
+    },
+    "/v1/visitors/deletions/{id}": {
+      "servers": [
+        {
+          "url": "https://api.agentcredia.com",
+          "description": "The API"
+        }
+      ],
+      "get": {
+        "operationId": "readVisitorDeletion",
+        "tags": ["visitors"],
+        "summary": "A visitor deletion's state.",
+        "security": [
+          {
+            "secretKey": ["visitors:delete"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorDeletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or not one that works now."
+          },
+          "403": {
+            "description": "The key lacks `visitors:delete`."
+          },
+          "404": {
+            "description": "No such request of your company."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "secretKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Your app's secret key, `ac_sk_` and 32 letters and digits. Each operation names the scope the key needs."
+      }
+    },
+    "schemas": {
+      "Event": {
+        "type": "object",
+        "required": ["id", "kind", "occurredAt"],
+        "description": "One thing your server saw. Unknown fields are ignored. Every value is treated as text: length-limited, with control characters removed.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$",
+            "description": "Your ID for the event: random, never a person's identifier. An event sent twice with one ID is stored once, so a retry is safe."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["request"],
+            "description": "A server reports `request`. The other kinds are the browser tag's own."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When it happened, by your clock. ISO 8601 with a zone."
+          },
+          "route": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The path, starting with `/`. A query string or fragment is dropped; do not send one. Required on a request."
+          },
+          "routeName": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The route as your router names it, with its method: `GET /orders/:id`. Without it the route is counted by its method and path, with ID-like segments shown as `:id`."
+          },
+          "noRoute": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "Your router matched no route (a 404). Not beside `routeName`."
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$",
+            "description": "The session: the browser tag's session ID when the request carried its `ac_session` cookie (the cookie's value up to its last dot), else a one-way code of your own session ID. Never the session ID itself."
+          },
+          "environment": {
+            "type": "string",
+            "enum": ["production", "staging", "development"],
+            "description": "A word we do not know is ignored."
+          },
+          "facts": {
+            "$ref": "#/components/schemas/RequestFacts"
+          }
+        }
+      },
+      "RequestFacts": {
+        "type": "object",
+        "description": "What your server read from the request. At most 16384 bytes as JSON, 4 levels deep, strings of at most 1024 characters. Never send the query string, the body, `Authorization`, `Cookie` or any header that may carry a credential.",
+        "properties": {
+          "request": {
+            "type": "object",
+            "required": ["method", "host"],
+            "properties": {
+              "method": {
+                "type": "string",
+                "description": "The HTTP method."
+              },
+              "host": {
+                "type": "string",
+                "description": "The host the client used."
+              }
+            }
+          },
+          "headers": {
+            "type": "object",
+            "description": "Request headers by lower-case name, exactly as received: `user-agent`, `accept`, `sec-ch-ua`, and for a signed request `signature`, `signature-input`, `signature-agent` with every header the signature covers. A named agent is recognized from these.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "network": {
+            "type": "object",
+            "description": "The connection, so the caller's address can be read from a position you declare. Without it no address check is made and no country or network is shown.",
+            "properties": {
+              "peerAddress": {
+                "type": "string",
+                "description": "The connection's peer address as your server saw it."
+              },
+              "forwarded": {
+                "type": "object",
+                "description": "Each forwarding header the request carried, by lower-case name, exactly as received: `forwarded`, `x-forwarded-for`, `x-real-ip`, `true-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `x-nf-client-connection-ip`, `x-vercel-forwarded-for`, `x-client-ip`, `x-cluster-client-ip`.",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "proxy": {
+                "description": "How your server is reached. Declare it truthfully: an address is trusted only from the position you name.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["direct"]
+                      }
+                    },
+                    "description": "No proxy in front: the peer address is the caller."
+                  },
+                  {
+                    "type": "object",
+                    "required": ["kind", "header", "trustedHops"],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["proxies"]
+                      },
+                      "header": {
+                        "type": "string",
+                        "description": "The forwarding header your proxies write, lower case."
+                      },
+                      "trustedHops": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "How many proxies you run or rent in front."
+                      }
+                    },
+                    "description": "Proxies in front: the caller is the entry `trustedHops` from the right of the named header."
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "Envelope": {
+        "type": "object",
+        "required": ["version", "sentAt", "publicKey", "events"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [1]
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When you sent it, by your clock. ISO 8601 with a zone."
+          },
+          "publicKey": {
+            "type": "string",
+            "pattern": "^ac_pk_[0-9A-Za-z]{32}$",
+            "description": "The key of the source this server sends as. It must belong to the same app as the secret key."
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          }
+        }
+      },
+      "EventsAnswer": {
+        "type": "object",
+        "required": ["accepted", "rejected"],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "description": "How many events were queued."
+          },
+          "rejected": {
+            "type": "array",
+            "description": "Every event that was not, in your order.",
+            "items": {
+              "type": "object",
+              "required": ["index", "id", "code"],
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "description": "The event's position in your list."
+                },
+                "id": {
+                  "type": ["string", "null"],
+                  "description": "The event's ID when it has the shape of one."
+                },
+                "code": {
+                  "$ref": "#/components/schemas/RejectionCode"
+                },
+                "field": {
+                  "type": "string",
+                  "description": "The field at fault, never its value."
+                },
+                "problem": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "enforcementOff": {
+            "type": "boolean",
+            "description": "Present and true while enforcement is switched off for your company: apply no policy until an answer comes without it."
+          }
+        }
+      },
+      "RejectionCode": {
+        "type": "string",
+        "enum": [
+          "invalid",
+          "too_large",
+          "unknown_key",
+          "missing_scope",
+          "missing_source",
+          "domain_not_allowed",
+          "forwarded_without_key",
+          "rate_limited",
+          "unavailable",
+          "paused",
+          "excluded"
+        ],
+        "description": "Retry only `rate_limited` and `unavailable`. `excluded` is final and is no failure: your app leaves that client untracked. `paused`: your plan reached its limit; stop sending until it clears."
+      },
+      "Refusal": {
+        "type": "object",
+        "required": ["code"],
+        "description": "The request was refused as a whole. A refusal never repeats a value you sent.",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/RejectionCode"
+          },
+          "field": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          }
+        }
+      },
+      "DecisionRequest": {
+        "type": "object",
+        "required": ["version", "publicKey", "sentAt", "route", "routeKind", "method", "event"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "enum": [1]
+          },
+          "publicKey": {
+            "type": "string",
+            "pattern": "^ac_pk_[0-9A-Za-z]{32}$"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When you sent it, by your clock. ISO 8601 with a zone."
+          },
+          "route": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The route as your router names it (`POST /orders/:id`), never the path with its parameters filled in. It is the name your route settings and policies use."
+          },
+          "routeKind": {
+            "type": "string",
+            "enum": ["page", "endpoint"]
+          },
+          "method": {
+            "type": "string",
+            "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+          },
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Event"
+              }
+            ],
+            "description": "This request's own evidence. It is stored as the request's event: do not send it to the collector as well."
+          }
+        }
+      },
+      "DecisionResult": {
+        "type": "object",
+        "required": ["class", "basis", "reasons", "versions", "challengePassed", "addressPosition"],
+        "description": "Values grow over time: keep a class, a basis or a reason you do not know as text, and do not fail on it.",
+        "properties": {
+          "class": {
+            "type": "string",
+            "description": "Today: human, human_ai, agent, crawler, unassigned."
+          },
+          "basis": {
+            "type": "string",
+            "description": "Today: verified, declared, inferred, unknown."
+          },
+          "unassignedReason": {
+            "type": "string",
+            "description": "Present when the class is unassigned. Today: conflict, could_not_assess, tells_explained, person_below_minimum, below_minimum, unrecognised_declaration, nothing_observed."
+          },
+          "level": {
+            "type": ["string", "null"],
+            "description": "On human and human_ai only: high, medium, low. It names the kind of evidence. It is not a probability or a score."
+          },
+          "contextAlone": {
+            "type": "boolean",
+            "description": "The level was given on context alone."
+          },
+          "agent": {
+            "type": "object",
+            "description": "The agent, when the class is Agent or Crawler.",
+            "required": ["entryId", "nameBasis", "kind"],
+            "properties": {
+              "entryId": {
+                "type": ["string", "null"],
+                "description": "Its entry on the agent list; null for unnamed automation, or a name a check refuted."
+              },
+              "nameBasis": {
+                "type": "string",
+                "description": "How the name is known. Today: verified, declared, withheld."
+              },
+              "kind": {
+                "type": ["string", "null"],
+                "description": "Today: user_fetcher, cloud_browser_agent, device_browser_agent, coding_agent, framework_client, scraper, training_crawler, search_crawler, seo_tool, monitor, scanner, other_crawler, classic_automation."
+              },
+              "category": {
+                "type": ["string", "null"],
+                "description": "What the client is for. Today: advertising_and_marketing, aggregator, ai_agent, ai_assistant, ai_browser, ai_crawler, ai_search, browser_automation, ecommerce, monitoring_and_analytics, other, scraping, search_engine_crawler, security, search_engine_optimization."
+              }
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rules that decided it."
+          },
+          "versions": {
+            "type": "object",
+            "required": ["engine", "rule_set", "agent_list"],
+            "properties": {
+              "engine": {
+                "type": "string"
+              },
+              "rule_set": {
+                "type": "string"
+              },
+              "agent_list": {
+                "type": "string"
+              }
+            }
+          },
+          "challengePassed": {
+            "type": "boolean",
+            "description": "Your server reported a step-up passed in this session. It never changes the class."
+          },
+          "addressPosition": {
+            "type": ["string", "null"],
+            "description": "Where the caller's address was read from, never the address. Today: collector_connection, edge_platform, declared_direct, declared_proxy, untrusted."
+          }
+        }
+      },
+      "DecisionAction": {
+        "type": "object",
+        "required": ["action"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Today: allow, adapt, challenge, review, rate_limit, block, unavailable. `unavailable` is a route's own fallback, a 503 for your client. Your code applies the action. Proceed as allow on one you do not know, and report it as not applied."
+          },
+          "perMinute": {
+            "type": "integer",
+            "description": "A rate limit's requests a minute."
+          },
+          "reviewId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$",
+            "description": "A review's ID, for its status."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When the review expires. ISO 8601 with a zone."
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "description": "A 503 fallback's Retry-After."
+          }
+        }
+      },
+      "DecisionAnswer": {
+        "type": "object",
+        "required": ["status", "decisionId"],
+        "description": "`decided` carries the rest. `paused` (your plan reached its limit) and `not_enforcing` (enforcement is switched off for your company) carry nothing more: apply no policy and let the request proceed. Do the same for a status you do not know.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Today: decided, paused, not_enforcing."
+          },
+          "decisionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$",
+            "description": "An ID you can log, and report against."
+          },
+          "result": {
+            "$ref": "#/components/schemas/DecisionResult"
+          },
+          "borrowed": {
+            "type": ["object", "null"],
+            "description": "The class an earlier result of the same client in this session lent an Unassigned one. A policy reads it only when it opts in.",
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "agent": {
+                "type": "object",
+                "description": "The agent, when the class is Agent or Crawler.",
+                "required": ["entryId", "nameBasis", "kind"],
+                "properties": {
+                  "entryId": {
+                    "type": ["string", "null"],
+                    "description": "Its entry on the agent list; null for unnamed automation, or a name a check refuted."
+                  },
+                  "nameBasis": {
+                    "type": "string",
+                    "description": "How the name is known. Today: verified, declared, withheld."
+                  },
+                  "kind": {
+                    "type": ["string", "null"],
+                    "description": "Today: user_fetcher, cloud_browser_agent, device_browser_agent, coding_agent, framework_client, scraper, training_crawler, search_crawler, seo_tool, monitor, scanner, other_crawler, classic_automation."
+                  },
+                  "category": {
+                    "type": ["string", "null"],
+                    "description": "What the client is for. Today: advertising_and_marketing, aggregator, ai_agent, ai_assistant, ai_browser, ai_crawler, ai_search, browser_automation, ecommerce, monitoring_and_analytics, other, scraping, search_engine_crawler, security, search_engine_optimization."
+                  }
+                }
+              },
+              "level": {
+                "type": ["string", "null"]
+              },
+              "sourceId": {
+                "type": "string",
+                "description": "The interaction the class came from."
+              }
+            }
+          },
+          "policy": {
+            "type": ["object", "null"],
+            "description": "The enforcing policy and rule that decided; null when none applied, and the action is then allow.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "ruleId": {
+                "type": ["string", "null"]
+              },
+              "read": {
+                "type": "string",
+                "enum": ["own", "borrowed"]
+              }
+            }
+          },
+          "action": {
+            "$ref": "#/components/schemas/DecisionAction"
+          },
+          "wouldHave": {
+            "type": "array",
+            "description": "What each policy in preview would have done. Nothing was done for these.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "policyId": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "ruleId": {
+                  "type": ["string", "null"]
+                },
+                "action": {
+                  "$ref": "#/components/schemas/DecisionAction"
+                }
+              }
+            }
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when the action is the route's failure setting, not a policy's: the request could not be assessed in time."
+          }
+        }
+      },
+      "DecisionReports": {
+        "type": "object",
+        "required": ["reports"],
+        "additionalProperties": false,
+        "properties": {
+          "reports": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": ["decisionId", "kind"],
+              "additionalProperties": false,
+              "properties": {
+                "decisionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{16,64}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["applied", "not_applied", "challenge"]
+                },
+                "challengeOutcome": {
+                  "type": "string",
+                  "enum": ["passed", "failed", "abandoned"],
+                  "description": "Present exactly when the kind is `challenge`: how the step-up your code ran ended."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DecisionReportsAnswer": {
+        "type": "object",
+        "required": ["kept", "unknown"],
+        "properties": {
+          "kept": {
+            "type": "integer"
+          },
+          "unknown": {
+            "type": "integer",
+            "description": "Reports that named no decision of your app."
+          }
+        }
+      },
+      "ReviewStatus": {
+        "type": "object",
+        "required": ["reviewId", "state", "outcome", "expiresAt", "closedAt"],
+        "properties": {
+          "reviewId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["waiting", "approved", "refused", "expired"]
+          },
+          "outcome": {
+            "type": ["string", "null"],
+            "enum": ["proceed", "refuse", null],
+            "description": "What your app does with the held effect; null while waiting. An expired review takes the outcome its policy named."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "maxLength": 40,
+            "description": "When it expires, or expired. ISO 8601 with a zone."
+          },
+          "closedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "VisitorDeletionRequest": {
+        "type": "object",
+        "required": ["kind", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["account", "customer_session", "tag_session"],
+            "description": "`tag_session`: the tag's session ID. `account` and `customer_session`: the one-way code you sent for your account or session ID, never the ID itself."
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,200}$"
+          }
+        }
+      },
+      "VisitorDeletion": {
+        "type": "object",
+        "required": ["id", "kind", "state", "requestedAt", "finishedAt", "found", "archiveClearBy"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["account", "customer_session", "tag_session"]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["queued", "running", "done", "failed"]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "found": {
+            "type": ["object", "null"],
+            "description": "What was found and removed; null until it is done.",
+            "properties": {
+              "visitors": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "identifiers": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "events": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "results": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sessions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "archiveBatches": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "archiveClearBy": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "By when the archive's older versions are gone; null until it is done."
+          }
+        }
+      }
+    }
+  }
+}
