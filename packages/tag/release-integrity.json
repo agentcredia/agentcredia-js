@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0",
+  "files": {
+    "actor.js": "sha384-LMeCmjWjD0ffR4ETYpWpXg4Wuq1eZAvMqYR7q2X6IZMWRYud41jI/3XUd9tW9PFi",
+    "actor-deferred.js": "sha384-pRUlZ/4Tgxz7lJuC363hqHb61cDZRBHxaFxnyahmlP9covyedAXZMh+3pjidAEDF",
+    "actor-debug.js": "sha384-PB5zbaIXojxf+mQs/BQD8lG/KmAVfDigMc4TdTCQQ3L5iSZRbjDTHbq9TP/VcZIo"
+  }
+}

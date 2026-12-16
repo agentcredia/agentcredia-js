@@ -1,0 +1,6 @@
+{
+  "about": "The tag's delivered sizes (gzip, level 9), held exactly by src/build.test.ts (D167). A change in size updates this file; a rise says why in its commit.",
+  "actor.js": 11528,
+  "actor-deferred.js": 675,
+  "actor-debug.js": 1793
+}

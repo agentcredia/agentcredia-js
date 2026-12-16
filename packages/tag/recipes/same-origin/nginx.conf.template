@@ -1,0 +1,109 @@
+# The browser tag's same-origin path with a plain proxy (nginx), D57 and D163.
+#
+# The page loads the tag with data-collector="/_ac" and data-actor="/_ac", and
+# this proxy passes the tag's two requests on to AgentCredia. Use it when your
+# server is not on Node.js; on Node.js, the server SDK's `tagPath` option does
+# the same and also reports the visitor's address (see the server SDK's README).
+#
+# With the official nginx image, a file in /etc/nginx/templates/ is read with
+# the environment substituted, so the secret key stays in the proxy's own
+# environment and never in a page: set AGENTCREDIA_SECRET_KEY there.
+#
+# The visitor's address: this proxy passes the connection's address in
+# AgentCredia-Address, which AgentCredia uses only to count unique visitors
+# and then drops; it is never stored. It is not a full report of the
+# connection, so an address check stays "not checked" for these requests.
+# With a CDN or a load balancer in front of nginx, set nginx's real-address
+# module (set_real_ip_from and real_ip_header) so $remote_addr is the
+# visitor's; otherwise every visitor looks like your CDN, and visitors are
+# under-counted.
+#
+# The browser's User-Agent is passed on as the request's own: AgentCredia
+# keeps only its browser and system families (Chrome on macOS, say), to count
+# unique visitors, never the string itself.
+#
+# With the secret key these requests are held to your key's limit rather
+# than to one limit for this proxy's address, so the per-client limit below
+# is what keeps one visitor from using it up.
+
+# Each visitor's requests, limited here (10 a second, short bursts allowed).
+limit_req_zone $binary_remote_addr zone=agentcredia:10m rate=10r/s;
+
+# Only the tag's own cookies (ac_...) are passed on.
+map $http_cookie $agentcredia_session {
+    "~*(?:^|;\s*)(ac_session=[^;]+)" $1;
+    default "";
+}
+map $http_cookie $agentcredia_token {
+    "~*(?:^|;\s*)(ac_token=[^;]+)" $1;
+    default "";
+}
+
+server {
+    listen 8080;
+
+    # Your site as before.
+    location / {
+        proxy_pass ${SITE_UPSTREAM};
+    }
+
+    location = /_ac/v1/events {
+        # Only a POST from your own pages.
+        limit_except POST { deny all; }
+        if ($http_sec_fetch_site ~ "^(cross-site|same-site|none)$") { return 403; }
+        limit_req zone=agentcredia burst=20 nodelay;
+        client_max_body_size 200k;
+
+        # Nothing the browser sent is passed on but its body and its
+        # User-Agent: no Authorization and no AgentCredia-* header of its own,
+        # none of your site's cookies.
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Type "text/plain;charset=UTF-8";
+        proxy_set_header Authorization "Bearer ${AGENTCREDIA_SECRET_KEY}";
+        proxy_set_header AgentCredia-Sender tag;
+        proxy_set_header AgentCredia-Address $remote_addr;
+        proxy_set_header User-Agent $http_user_agent;
+        proxy_set_header Cookie "$agentcredia_session; $agentcredia_token";
+        proxy_ssl_server_name on;
+        proxy_redirect off;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_pass https://ingest.agentcredia.com/v1/events;
+        proxy_set_header Host ingest.agentcredia.com;
+    }
+
+    # Consent withdrawn: the tag asks once to clear its HttpOnly token cookie,
+    # which page script cannot delete. Answered here; nothing is passed on.
+    location = /_ac/v1/clear-token {
+        limit_except POST { deny all; }
+        if ($http_sec_fetch_site ~ "^(cross-site|same-site|none)$") { return 403; }
+        add_header Set-Cookie "ac_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" always;
+        add_header Cache-Control "no-store" always;
+        return 204;
+    }
+
+    # The token comes back as an HttpOnly cookie on your site (ac_token), never
+    # in the body, so your page's script cannot read it.
+    location = /_ac/v1/result {
+        # Only a POST from your own pages.
+        limit_except POST { deny all; }
+        if ($http_sec_fetch_site ~ "^(cross-site|same-site|none)$") { return 403; }
+        limit_req zone=agentcredia burst=20 nodelay;
+        client_max_body_size 200k;
+
+        # Nothing the browser sent is passed on but its body and its
+        # User-Agent: no Authorization and no AgentCredia-* header of its own,
+        # none of your site's cookies.
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Type "text/plain;charset=UTF-8";
+        proxy_set_header Authorization "Bearer ${AGENTCREDIA_SECRET_KEY}";
+        proxy_set_header AgentCredia-Sender tag;
+        proxy_set_header AgentCredia-Address $remote_addr;
+        proxy_set_header User-Agent $http_user_agent;
+        proxy_set_header Cookie "$agentcredia_session; $agentcredia_token";
+        proxy_ssl_server_name on;
+        proxy_redirect off;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_pass https://actor.agentcredia.com/v1/result;
+        proxy_set_header Host actor.agentcredia.com;
+    }
+}

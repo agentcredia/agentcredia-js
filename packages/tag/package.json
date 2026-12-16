@@ -1,0 +1,36 @@
+{
+  "name": "@agentcredia/tag",
+  "version": "0.1.0",
+  "description": "Proof of Actor's browser tag: one async script with no dependency, under 15 KB as delivered, and the same tag as a module for an app that bundles it.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agentcredia/agentcredia-js.git",
+    "directory": "packages/tag"
+  },
+  "main": "./dist/npm/index.mjs",
+  "types": "./dist/npm/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/npm/index.d.mts",
+      "import": "./dist/npm/index.mjs"
+    }
+  },
+  "files": [
+    "dist/npm",
+    "dist/tag",
+    "recipes",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "typescript": "5.6.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
