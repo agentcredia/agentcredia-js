@@ -1,16 +1,162 @@
-# @agentcredia/server
+<p align="center">
+  <a href="https://www.agentcredia.com/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=logo">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.agentcredia.com/logo/agentcredia-logo-dark-mode.svg">
+      <img alt="AgentCredia" src="https://www.agentcredia.com/logo/agentcredia-logo.svg" width="280">
+    </picture>
+  </a>
+</p>
 
-The Node server SDK for AgentCredia's Proof of Actor, which is in private beta. Your server hands it each request it handles, and it sends the request's facts to AgentCredia in the background after your response has gone out. It makes no decision about the request and changes nothing in it.
+<h1 align="center">@agentcredia/server: AI agent and bot detection for Node.js, Next.js and MCP servers</h1>
+
+<p align="center"><strong>Proof of Actor by AgentCredia.</strong> Know who's using your app. Decide what happens next.</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@agentcredia/server"><img alt="npm" src="https://img.shields.io/npm/v/@agentcredia/server"></a>
+  <a href="https://www.npmjs.com/package/@agentcredia/server"><img alt="Node 20+" src="https://img.shields.io/node/v/@agentcredia/server"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="https://app.agentcredia.com/signup?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=badge"><img alt="Status: Public Beta" src="https://img.shields.io/badge/status-public%20beta-0052FF"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.agentcredia.com/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=nav"><strong>Website</strong></a> &middot;
+  <a href="https://docs.agentcredia.com/docs/quickstart-express"><strong>Quickstart</strong></a> &middot;
+  <a href="https://docs.agentcredia.com/docs/quickstarts"><strong>Docs</strong></a> &middot;
+  <a href="https://app.agentcredia.com/signup?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=nav"><strong>Start free</strong></a> &middot;
+  <a href="https://www.agentcredia.com/agent-bot-directory/"><strong>Agent &amp; Bot Directory</strong></a> &middot;
+  <a href="https://discord.gg/ZsAqmjP6Yv"><strong>Discord</strong></a>
+</p>
+
+`@agentcredia/server` is the Node server SDK for **Proof of Actor by AgentCredia**. Add it to Express, Next.js, Vercel, Cloudflare Workers, an MCP server or plain Node, and see which requests come from people, people working with AI, AI agents and bots, with the evidence behind each result. Then decide, route by route, what your app does about it. No runtime dependencies. Proof of Actor is in **Public Beta** with self-serve signup and a free plan.
+
+## What is AgentCredia?
+
+AgentCredia builds **Proof of Actor**, actor intelligence for SaaS apps, websites, APIs and MCP servers. Your app already serves people, people working with AI assistants and autonomous AI agents through the same pages, endpoints and tools. A login tells you which account is signed in. It does not tell you who, or what, is acting right now.
+
+Proof of Actor classifies each interaction from the evidence available, shows you that evidence, and lets your own code decide what happens next:
+
+- **Detect.** Gather actor signals from your server, your pages and verified agent identities, such as a request signature that validates against a published key ([Web Bot Auth](https://datatracker.ietf.org/wg/webbotauth/documents/), HTTP Message Signatures).
+- **Understand.** See human, AI-assisted, AI agent and Unassigned traffic by route, workflow and time, with the evidence behind every result.
+- **Route.** Write per-route policies (allow, adapt, challenge, review or rate-limit), preview them on real traffic, and enforce only when your team confirms.
+
+Installing it changes nothing in your app. It observes first, and your policies act only on the routes you choose.
+
+## Who is using your app? Four answers, each with its evidence
+
+| Actor class    | What it means                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Human**      | Input of the kinds a person produces was observed, in at least two independent ways, with no evidence of an agent. |
+| **Human + AI** | AI assistance was declared, or detected by an integration that can observe it.                                     |
+| **Agent**      | Automated or AI agent traffic, backed by a verified identity or a clearly labeled inference.                       |
+| **Unassigned** | The evidence does not support a class, so none is guessed. Unassigned is a result, not a suspicion.                |
+
+Every result also names its **evidence basis**: _Verified_ (a check passed, and the result names it), _Declared_ (the actor or your app said so) or _Inferred_ (drawn from behavior and context). You always know how much a result rests on. More on [how it works](https://www.agentcredia.com/how-it-works/) and on [evidence and limits](https://www.agentcredia.com/evidence-and-limits/).
+
+## Built for the teams that run the app
+
+| Use case                                                                  | What you get                                                                                                                                                   |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [SaaS apps](https://www.agentcredia.com/use-cases/saas-apps/)             | See how each workflow is really used, give each actor the right experience, and add review to sensitive account changes without treating every agent as abuse. |
+| [Websites](https://www.agentcredia.com/use-cases/websites/)               | Know which visitors are people and which are AI agents, crawlers or bots, and which pages each one reads.                                                      |
+| [APIs](https://www.agentcredia.com/use-cases/apis/)                       | Separate the agent's identity from the API key it uses. Allow low-risk calls and ask for more on high-impact ones.                                             |
+| [MCP servers](https://www.agentcredia.com/use-cases/mcp-servers/)         | Classify every MCP tool call and set tool-level policies by impact, separate from the credential that authorizes the call.                                     |
+| [Mobile app backends](https://www.agentcredia.com/use-cases/mobile-apps/) | Know what is calling your mobile app's backend, with per-endpoint policies.                                                                                    |
+
+## 510+ AI agents and bots, catalogued
+
+The public [AgentCredia Agent & Bot Directory](https://www.agentcredia.com/agent-bot-directory/) catalogs more than 510 AI agents, crawlers and bots across 15 categories: AI agents, AI assistants, AI browsers, AI crawlers, AI search, browser automation, search crawlers, SEO tools, scraping, monitoring, security, advertising, ecommerce, aggregators and more. Each entry names its operator and how it can be identified. Look up what is visiting your site, then see it in your own traffic with Proof of Actor.
+
+## Integrations
+
+| Your stack                                           | Integration                         | Get started                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python: FastAPI, Flask, Django, any ASGI or WSGI app | `agentcredia` on PyPI               | [agentcredia-python](https://github.com/agentcredia/agentcredia-python) &middot; [FastAPI](https://docs.agentcredia.com/docs/quickstart-fastapi), [Flask](https://docs.agentcredia.com/docs/quickstart-flask), [Django](https://docs.agentcredia.com/docs/quickstart-django) |
+| Node.js and Express                                  | `@agentcredia/server` on npm        | [agentcredia-js](https://github.com/agentcredia/agentcredia-js) &middot; [Express quickstart](https://docs.agentcredia.com/docs/quickstart-express)                                                                                                                          |
+| Next.js                                              | `@agentcredia/server`               | [Next.js quickstart](https://docs.agentcredia.com/docs/quickstart-nextjs)                                                                                                                                                                                                    |
+| Vercel                                               | `@agentcredia/server`               | [Vercel quickstart](https://docs.agentcredia.com/docs/quickstart-vercel)                                                                                                                                                                                                     |
+| Cloudflare Workers                                   | `@agentcredia/server`               | [Cloudflare Workers quickstart](https://docs.agentcredia.com/docs/quickstart-cloudflare-workers)                                                                                                                                                                             |
+| MCP servers                                          | `@agentcredia/server`               | [MCP server quickstart](https://docs.agentcredia.com/docs/quickstart-mcp-server)                                                                                                                                                                                             |
+| Any website, React, Vue, Nuxt, Angular, Svelte       | `@agentcredia/tag`, the browser tag | [Browser tag quickstart](https://docs.agentcredia.com/docs/quickstart-browser-tag) &middot; [framework recipes](https://docs.agentcredia.com/docs/recipe-browser-frameworks)                                                                                                 |
+| Go, Ruby, PHP or any other stack                     | The HTTP API (OpenAPI 3.1)          | [HTTP API](https://docs.agentcredia.com/docs/http-api) &middot; [Go](https://docs.agentcredia.com/docs/recipe-go), [Ruby](https://docs.agentcredia.com/docs/recipe-ruby), [PHP](https://docs.agentcredia.com/docs/recipe-php)                                                |
+
+Pair a server SDK with the browser tag for the strongest evidence: the server sees every request, and the tag sees what only a browser can show.
+
+## Quickstart
+
+1. [Sign up free](https://app.agentcredia.com/signup?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=quickstart), add your app, and copy its two keys from the Integrations page.
+2. Install the SDK (Node 20 or later):
+
+   ```sh
+   npm install @agentcredia/server
+   ```
+
+3. Set `AGENTCREDIA_SECRET_KEY` (`ac_sk_...`) and `AGENTCREDIA_SOURCE_KEY` (`ac_pk_...`) in your server's environment, and add two lines. With Express:
+
+   ```js
+   import { agentcredia } from '@agentcredia/server/express';
+
+   app.use(agentcredia());
+   ```
+
+Your app's traffic shows up in the AgentCredia dashboard, classified, with its evidence. When you are ready, enforce a route (see [Enforcing a route](#enforcing-a-route) below). Step-by-step guides: [Express](https://docs.agentcredia.com/docs/quickstart-express), [Next.js](https://docs.agentcredia.com/docs/quickstart-nextjs), [Vercel](https://docs.agentcredia.com/docs/quickstart-vercel), [Cloudflare Workers](https://docs.agentcredia.com/docs/quickstart-cloudflare-workers), [MCP servers](https://docs.agentcredia.com/docs/quickstart-mcp-server).
+
+## Pricing
+
+Detect, Understand and Route are included on every plan.
+
+| Plan           | Price                            | Tracked visitors                       |
+| -------------- | -------------------------------- | -------------------------------------- |
+| **Free**       | $0, free forever, no card needed | Up to 1,000 a month                    |
+| **Pro**        | $99 a month, or $990 a year      | 20,000 a month, more in packs of 1,000 |
+| **Enterprise** | Custom                           | Custom, annual contracts               |
+
+[Start free](https://app.agentcredia.com/signup?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=pricing) or see the [full pricing](https://www.agentcredia.com/pricing/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=pricing).
+
+## FAQ
+
+**Is AgentCredia a bot blocker or a CAPTCHA?**
+No. Many AI agents are legitimate users of your app. Proof of Actor classifies and explains each interaction, and your app decides: allow, adapt, challenge, review or rate-limit. Blocking is one choice among several, and it is always yours.
+
+**Will it slow down my app?**
+No. The server SDK sends each request's facts in the background, after your response has gone out. Only a route you choose to enforce asks for a decision, within a time limit you set. The browser tag loads async and never holds up rendering, navigation or a form.
+
+**What data leaves my server?**
+The server SDKs send only the facts a check needs, such as the path and selected headers: never a cookie, an `Authorization` header, an API key, a token or a session. The browser tag sends counts, flags and classes: never what is typed or a field's value. Each SDK's reference lists exactly what is sent, and what never is.
+
+**What if AgentCredia cannot be reached?**
+A route that does not enforce never waits. On a route that enforces, the failure setting you chose applies: go ahead, or your fallback.
+
+**Does it replace Cloudflare, bot management or my analytics?**
+It works alongside them. Edge tools act before your app, and analytics count sessions. Proof of Actor works inside your app, per route and per workflow, and gives your own code an evidence-backed result to act on.
+
+**Does it identify the person behind a request?**
+No. It does no identity checks, KYC or biometrics. It classifies the interaction, not the person or the account. See the [Trust Center](https://www.agentcredia.com/trust/).
+
+## Links
+
+- Website: [agentcredia.com](https://www.agentcredia.com/?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=links)
+- Sign up free: [app.agentcredia.com/signup](https://app.agentcredia.com/signup?utm_source=sdk_readme&utm_medium=referral&utm_campaign=js_server&utm_content=links)
+- Developer docs: [docs.agentcredia.com](https://docs.agentcredia.com/docs/quickstarts)
+- Agent & Bot Directory: [agentcredia.com/agent-bot-directory](https://www.agentcredia.com/agent-bot-directory/)
+- Guides and glossary: [agentcredia.com/learn](https://www.agentcredia.com/learn/)
+- Community: [Discord](https://discord.gg/ZsAqmjP6Yv), [r/AgentCredia](https://www.reddit.com/r/AgentCredia/), [X @agentcredia](https://x.com/agentcredia), [LinkedIn](https://www.linkedin.com/company/agentcredia/)
+- Questions: hello@agentcredia.com
+
+## Reference
+
+The full reference for the `@agentcredia/server` package.
+
+The Node server SDK for AgentCredia's Proof of Actor. Your server hands it each request it handles, and it sends the request's facts to AgentCredia in the background after your response has gone out. It makes no decision about the request and changes nothing in it.
 
 Node 20 or later. No runtime dependencies and no install scripts.
 
-## Install
+### Install
 
 ```sh
 npm install @agentcredia/server
 ```
 
-## Set both variables
+### Set both variables
 
 Both come from your app's Integrations page in AgentCredia. The SDK refuses to start without either one, and its error names the variable, never its value.
 
@@ -21,7 +167,7 @@ Both come from your app's Integrations page in AgentCredia. The SDK refuses to s
 
 You can also pass both keys in code as `secretKey` and `sourceKey`.
 
-## Express
+### Express
 
 Two lines:
 
@@ -47,7 +193,7 @@ process.on('SIGTERM', async () => {
 });
 ```
 
-### Enforcing a route
+#### Enforcing a route
 
 Reporting needs no more than the two lines. To have your policies decide a route's requests, turn on the policy copy with `policies: true`, set the route to enforce in Routes, and mount the step that enforces on that route or its router, where Express knows the route's name. The app-wide middleware observes and reports the name once the response ends; the step on the route asks for the decision before your handler runs:
 
@@ -65,7 +211,7 @@ On a route that does not enforce, the step calls `next()` at once and asks nothi
 
 Elsewhere, ask for the decision yourself: `await actor.client.decide(req, 'POST /orders/:id')`.
 
-### A review
+#### A review
 
 When the decision is `review`, your app holds the request's effect (a pending order, say), answers its own client with a `202` and your own status address (`responseFor` gives that response), and asks for the reviewer's answer:
 
@@ -77,7 +223,7 @@ const status = await actor.client.reviewStatus(decision.action.reviewId);
 
 Ask no more often than every 5 seconds; the SDK answers a sooner call with what it read last. The Owner and Admins answer reviews on the review queue in AgentCredia. A review nobody answers before it expires ends as `expired`, with the outcome the policy named when it was saved.
 
-## Next.js
+### Next.js
 
 For Next.js 16, two lines in `proxy.ts` (or `proxy.js`) at the root of your app:
 
@@ -124,7 +270,7 @@ export const proxy = agentcredia({
 });
 ```
 
-## MCP servers
+### MCP servers
 
 `@agentcredia/server/mcp` has two hooks. Use one of them for a server, not both. Tested with `@modelcontextprotocol/sdk` 1.32.2 and zod 3.25.76.
 
@@ -158,7 +304,7 @@ server.registerResource('order', template, metadata, actor.resource('shop://orde
 
 The handler's request carries no connection there, only the headers the transport passed on (none over stdio), so the address checks have nothing to read. An action cannot be an HTTP status at this layer: a tool answers with an MCP error result naming it, and a resource read with a JSON-RPC error. For the statuses above, use the HTTP hook.
 
-## Vercel
+### Vercel
 
 Which to use on Vercel:
 
@@ -202,7 +348,7 @@ What it does with each request:
 
 The SDK needs Node's crypto, which Vercel's Node.js runtime has. Starting it on a runtime without it throws, and says so.
 
-### Where results are held on Vercel
+#### Where results are held on Vercel
 
 Memory does not last between requests on Vercel. Pass a store:
 
@@ -227,7 +373,7 @@ const send = async (args: string[]) => {
 const store = redisStore(send);
 ```
 
-## Cloudflare Workers
+### Cloudflare Workers
 
 Wrap your Worker's `fetch` with `@agentcredia/server/cloudflare`. It becomes the module's default export:
 
@@ -274,7 +420,7 @@ What it does with each request:
 
 `identify` and `declare` take `requestOf(request)` from `@agentcredia/server/cloudflare`, through the client your Worker's export holds: `worker.client()?.identify(requestOf(request), { accountId })`.
 
-## Your policies in your store
+### Your policies in your store
 
 On Vercel and Cloudflare Workers an instance starts fresh often. With your policies only in its memory, a route set to enforce would let every request through until the SDK had fetched them. So when you give the SDK a store that can keep them (Workers KV, Vercel's Runtime Cache or Redis), it keeps a copy of your policies there too:
 
@@ -287,7 +433,7 @@ On Vercel and Cloudflare Workers an instance starts fresh often. With your polic
 
 Without such a store (memory, the default), the gap remains: a fresh instance enforces nothing until its own fetch lands.
 
-### What a store costs in writes
+#### What a store costs in writes
 
 On Workers KV, Vercel's Runtime Cache or Redis, each of these is one write:
 
@@ -298,7 +444,7 @@ On Workers KV, Vercel's Runtime Cache or Redis, each of these is one write:
 
 Reads are one for each held result looked up and each counter, plus a fresh instance's one read of the copy. Workers KV's free plan has a daily write allowance, and writes to one key are limited to one a second, so a busy rate-limited route counts approximately there: see [Cloudflare's KV limits](https://developers.cloudflare.com/kv/platform/limits/) and [pricing](https://developers.cloudflare.com/kv/platform/pricing/). For Vercel, see [the Runtime Cache's pricing](https://vercel.com/docs/runtime-cache#pricing). A store that refuses a write, at its limit or otherwise, holds nothing for that request: the SDK asks again, and a counter starts from one.
 
-## Plain Node
+### Plain Node
 
 ```js
 import { createServer } from 'node:http';
@@ -325,7 +471,7 @@ const client = createClient();
 client.observe(req, res);
 ```
 
-## The tag on your own site's path
+### The tag on your own site's path
 
 The browser tag can send to a path on your own site, which this SDK passes on to AgentCredia. Give it the path:
 
@@ -344,7 +490,7 @@ It accepts only a POST from your own pages on `/_ac/v1/events` and `/_ac/v1/resu
 
 It passes on nothing else the browser sent, and none of your site's cookies but the tag's own (`ac_...`). The result token comes back as an HttpOnly cookie on your site, which your page's script cannot read. When a visitor withdraws consent, the tag asks `/_ac/v1/clear-token`, which the SDK answers itself with the cookie expired, passing nothing on. The Python SDK serves the same path (`tag_path`). For any other server, see the plain proxy recipe in the browser tag's package (`recipes/same-origin/`).
 
-## Your request is never delayed
+### Your request is never delayed
 
 - `observe`, `captureRequest` and `capture` never wait and never throw. Nothing in them touches the network.
 - The one other call the SDK makes, reading the public keys AgentCredia signs result tokens with, starts in the background the first time a request carries the browser tag's token cookie, and is repeated every 5 minutes. A failed read keeps the last keys.
@@ -356,7 +502,7 @@ It passes on nothing else the browser sent, and none of your site's cookies but 
 
 `client.stats()` shows what was sent, rejected and dropped, by reason, and what was not tracked: `excluded` counts the events the collector answered `excluded`, because your company's own settings leave them untracked (crawlers on the app or a domain, or an agent you stopped tracking) or because they were a prefetch (a page fetched in case it was opened next, sent with the browser tag's session and not signed). They are not an error, are never sent again, and are reported apart from the rejected ones.
 
-## What is sent, and what never is
+### What is sent, and what never is
 
 By default the SDK reports page requests: `GET` or `HEAD` requests that ask for a page, or for anything other than a static file. Add your API routes with `routes`:
 
@@ -389,7 +535,7 @@ It never sends:
 - what an identity proxy in front of your app wrote about the signed-in person: a signed assertion (a name containing `jwt`, `assertion`, `oidc` or `principal`), `X-Forwarded-Email`, `X-Forwarded-User`, `X-Forwarded-Preferred-Username`, `X-Forwarded-Groups` or `Remote-User`, even when a client's signature names it
 - your callers' API keys. If you set `callerCode`, a caller's key is turned into a one-way code with a secret that stays in your runtime, and only the code is sent.
 
-## Your own identifiers
+### Your own identifiers
 
 Your code can tell the SDK who a request is from, as you know it:
 
@@ -408,7 +554,7 @@ app.get('/account', (req, res) => {
 - The request ID is sent as given when it is 1 to 128 letters, digits or `._:-`, so you can match our records to your logs.
 - A request that carries no session cookie of the browser tag is grouped into a session by your session ID, else your account ID.
 
-### How visitors are counted
+#### How visitors are counted
 
 Your plan's allowance is a number of visitors each month, which runs from the day your company signed up. A visitor is counted once a week, Monday to Sunday in UTC, and your month adds up the weeks that have four or more of their days in it, so a visitor who comes back in another week counts again. Within a week, a visitor is recognized by any of these, in this order: your account ID, your session ID, the tag's session (in measurement mode), and a one-way code made each week from the visitor's address and browser family (its key is destroyed 30 days after the month ends). A visitor is new only when none of them has been seen that week.
 
@@ -416,7 +562,7 @@ Each account is a person: two accounts are two visitors, even behind one connect
 
 Passing your account ID, or your own session ID, makes the count more accurate: the same person on a phone, a laptop and another network is recognized as one visitor instead of one for each. Without them, a person whose address changes can count more than once. People who share one address and browser family in a week, such as an office behind one connection, count as one visitor only where no account ID is passed.
 
-## Deleting one visitor
+### Deleting one visitor
 
 When one of your visitors asks you to delete their data, your server can ask us to delete what we hold about them. It needs a secret key that carries the "Can delete a visitor on request" choice (the `visitors:delete` scope), which a key never has unless you turn it on when you create it.
 
@@ -436,7 +582,7 @@ const state = await ac.client.visitorDeletion(asked.id);
 - A code made with an earlier `identifierSecret` can be named only with that secret.
 - A refusal throws `AgentCrediaRequestError` with its status and error code.
 
-## Your own AI feature
+### Your own AI feature
 
 When your own AI feature acts on a request, say so, and the interaction's record shows it as declared by your app. It does not change the class.
 
@@ -446,7 +592,7 @@ ac.client.declare(req, { feature: 'Writing assistant' });
 
 The feature's name is 1 to 64 letters, digits, spaces or `._-`; a call with any other name is ignored. In the browser, the tag has the same call: `agentcredia('declare', { feature: 'Writing assistant' })`.
 
-## Options
+### Options
 
 | Option             | What it does                                                                                                                                                                               |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -466,12 +612,12 @@ The feature's name is 1 to 64 letters, digits, spaces or `._-`; a call with any 
 | `tagPath`          | Serve the browser tag's same-origin path at this base path on your site, such as `'/_ac'`.                                                                                                 |
 | `onProblem`        | Called when the SDK stops sending, opens its breaker, the plan is paused, or a decision fails for an error of its own (`decision_error`).                                                  |
 
-## Security
+### Security
 
 To report a weakness in this package or in AgentCredia, write to security@agentcredia.com with what you found and how to see it again. Please do not open a public issue for it. We answer within 3 working days, and we tell affected customers within 72 hours of confirming a compromise of one of our keys or releases.
 
 What a result can and cannot tell you: a verified result is checked, and names its check; an inferred result describes what was observed and can be produced on purpose by automation that takes the trouble; a result of Human does not prove a person.
 
-## Licence
+### Licence
 
 MIT. See [LICENSE](LICENSE).
