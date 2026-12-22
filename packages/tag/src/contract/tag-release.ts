@@ -18,4 +18,4 @@
  * the tag's address refuses a file that is not it.
  */
 export const TAG_RELEASE_INTEGRITY =
-  'sha384-LMeCmjWjD0ffR4ETYpWpXg4Wuq1eZAvMqYR7q2X6IZMWRYud41jI/3XUd9tW9PFi';
+  'sha384-M4mCby8fLqwto5/rJpccK4HzkCdEuQef6l4bT35LeKziLYgq0PTCI+XbuUd6aaZh';

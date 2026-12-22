@@ -162,9 +162,10 @@ function run(
   );
   quiet = page.activity;
   // What the actor did and for how long (D250): measurement mode only, so
-  // protection mode adds no listener for it (D160). It rides every send of
-  // the page view; a submit sends at once. The capture setting is about
-  // actions; page time goes with every send whatever it says.
+  // protection mode adds no listener for it (D160). Page time rides every
+  // send of the page view whatever the capture setting says; the actions
+  // wait for the send when hidden, the page view's end or a send the page
+  // asks for, and a submit sends at once (plan 35 H2; D412 Q7 clarified).
   const actions = measuring
     ? startActions(
         window,
@@ -177,8 +178,8 @@ function run(
   if (measuring) {
     const timer = startPageTime(document, life);
     page.setActivity({
-      facts: (ended) => {
-        const taken = actions?.take();
+      facts: (ended, withActions) => {
+        const taken = withActions ? actions?.take() : null;
         return activityFactsOf({
           actions: taken?.actions ?? [],
           actionsCapped: taken?.capped ?? false,

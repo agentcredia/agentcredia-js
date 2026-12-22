@@ -474,22 +474,24 @@ client.observe(req, res);
 
 ### The tag on your own site's path
 
-The browser tag can send to a path on your own site, which this SDK passes on to AgentCredia. Give it the path:
+The browser tag can load from a path on your own site and send to it, and this SDK serves that path. Give it the path:
 
 ```js
 app.use(agentcredia({ tagPath: '/_ac' }));
 ```
 
-Then load the tag with `data-collector="/_ac"` and `data-actor="/_ac"` (or `collectorOrigin: '/_ac'` and `actorOrigin: '/_ac'` in `startTag`). Put the middleware before any body parser. `withAgentCredia` and the Next.js proxy take `tagPath` too.
+Then load the tag from `/_ac/tag/<version>/actor.js` with `data-collector="/_ac"` and `data-actor="/_ac"` (or `collectorOrigin: '/_ac'` and `actorOrigin: '/_ac'` in `startTag`); in Next.js, `tagScript({ tagPath: '/_ac' })` writes that element. Any path your site does not use will do. Put the middleware before any body parser. `withAgentCredia` and the Next.js proxy take `tagPath` too.
 
-It accepts only a POST from your own pages on `/_ac/v1/events` and `/_ac/v1/result`, with a body no larger than a batch. It passes each one on to AgentCredia with headers it sets itself:
+It serves the tag's files at `/_ac/tag/<version>/<file>`, for the tag's own file names only: fetched from AgentCredia's address once, held in memory and answered unchanged, so the published `integrity` value holds. Any other path under `/_ac/tag/` is a 404 that fetches nothing.
+
+Of the tag's sends, it accepts only a POST from your own pages on `/_ac/v1/events` and `/_ac/v1/result`, with a body no larger than a batch. It passes each one on to AgentCredia with headers it sets itself:
 
 - your secret key;
 - a header that says the send is the browser's;
 - the connection facts it sends for your own requests, so the visitor's address is checked as your server's requests are, when you declare your `proxy` layout.
 - the browser's `User-Agent`, of which AgentCredia keeps only the browser and system families (Chrome on macOS, say), to count unique visitors.
 
-It passes on nothing else the browser sent, and none of your site's cookies but the tag's own (`ac_...`). The result token comes back as an HttpOnly cookie on your site, which your page's script cannot read. When a visitor withdraws consent, the tag asks `/_ac/v1/clear-token`, which the SDK answers itself with the cookie expired, passing nothing on. The Python SDK serves the same path (`tag_path`). For any other server, see the plain proxy recipe in the browser tag's package (`recipes/same-origin/`).
+It passes on nothing else the browser sent, and none of your site's cookies but the tag's own (`ac_...`). The result token comes back as an HttpOnly cookie on your site, which your page's script cannot read. When a visitor withdraws consent, the tag asks `/_ac/v1/clear-token`, which the SDK answers itself with the cookie expired, passing nothing on. The Python SDK serves the same path (`tag_path`). For a site that does not run an SDK, the browser tag's package has forwarders that take a proxy key: a Cloudflare Worker (`recipes/cloudflare-worker/`), CloudFront functions (`recipes/cloudfront/`), and nginx and Caddy (`recipes/same-origin/`).
 
 ### Your request is never delayed
 
@@ -610,7 +612,7 @@ The feature's name is 1 to 64 letters, digits, spaces or `._-`; a call with any 
 | `callerCode`       | `{ secret, from }`: a secret of at least 32 characters, and a function that returns the caller's API key or client ID from the request.                                                    |
 | `store`            | Where held results and counters are kept: `memoryStore()` (the default), `runtimeCacheStore(getCache())` on Vercel, `platformStore(env.AGENTCREDIA_KV)` on Workers, or `redisStore(send)`. |
 | `serverless`       | Next.js only: send each request's events within the request, through the platform's `waitUntil`, where the process may stop once the response is sent.                                     |
-| `tagPath`          | Serve the browser tag's same-origin path at this base path on your site, such as `'/_ac'`.                                                                                                 |
+| `tagPath`          | Serve the browser tag's files and pass its sends on at this base path on your site, such as `'/_ac'`.                                                                                      |
 | `onProblem`        | Called when the SDK stops sending, opens its breaker, the plan is paused, or a decision fails for an error of its own (`decision_error`).                                                  |
 
 ### Security

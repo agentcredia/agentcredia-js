@@ -1,13 +1,19 @@
-# The browser tag's same-origin path with a plain proxy (nginx), D57 and D163.
+# The browser tag on your own site's path with a plain proxy (nginx): D57,
+# D163 and D417.
 #
-# The page loads the tag with data-collector="/_ac" and data-actor="/_ac", and
-# this proxy passes the tag's two requests on to AgentCredia. Use it when your
-# server is not on Node.js; on Node.js, the server SDK's `tagPath` option does
-# the same and also reports the visitor's address (see the server SDK's README).
+# The page loads the tag from /_ac/tag/<version>/actor.js with
+# data-collector="/_ac" and data-actor="/_ac"; this proxy serves the tag's
+# files from AgentCredia's address, unchanged, and passes the tag's two
+# requests on to AgentCredia. Use it when your server runs neither the Node.js
+# nor the Python server SDK; their `tagPath` and `tag_path` options do the
+# same and also report the visitor's address (see each SDK's README).
 #
 # With the official nginx image, a file in /etc/nginx/templates/ is read with
-# the environment substituted, so the secret key stays in the proxy's own
-# environment and never in a page: set AGENTCREDIA_SECRET_KEY there.
+# the environment substituted, so the key stays in the proxy's own
+# environment and never in a page: set AGENTCREDIA_PROXY_KEY there. Make a
+# proxy key for it on Integrations: it can pass the tag's requests on and do
+# nothing else. (A secret key that sends events works as its value too, but
+# this proxy needs no more than a proxy key.)
 #
 # The visitor's address: this proxy passes the connection's address in
 # AgentCredia-Address, which AgentCredia uses only to count unique visitors
@@ -22,9 +28,18 @@
 # keeps only its browser and system families (Chrome on macOS, say), to count
 # unique visitors, never the string itself.
 #
-# With the secret key these requests are held to your key's limit rather
+# With the key these requests are held to your key's limit rather
 # than to one limit for this proxy's address, so the per-client limit below
 # is what keeps one visitor from using it up.
+
+# The tag's files, held here once fetched: a version's files never change.
+proxy_cache_path /var/cache/nginx/agentcredia_tag levels=1:2 keys_zone=agentcredia_tag:1m max_size=16m inactive=30d;
+
+# A file is cached by browsers for a year; anything else on that path never is.
+map $status $agentcredia_tag_cache {
+    200 "public, max-age=31536000, immutable";
+    default "no-store";
+}
 
 # Each visitor's requests, limited here (10 a second, short bursts allowed).
 limit_req_zone $binary_remote_addr zone=agentcredia:10m rate=10r/s;
@@ -47,6 +62,42 @@ server {
         proxy_pass ${SITE_UPSTREAM};
     }
 
+    # The tag's files: exactly /_ac/tag/<version>/<file>, a version of three
+    # numbers and one of the tag's three files. Nothing else under /_ac/tag/
+    # is fetched from anywhere.
+    location ~ "^/_ac/tag/\d{1,4}\.\d{1,4}\.\d{1,4}/(?:actor|actor-deferred|actor-debug)\.js$" {
+        limit_except GET { deny all; }
+
+        # Nothing the browser sent is passed on: no header, no cookie, no query.
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        rewrite "^/_ac(/tag/.*)$" $1? break;
+        proxy_set_header Host cdn.agentcredia.com;
+        proxy_ssl_server_name on;
+        proxy_redirect off;
+        proxy_pass https://cdn.agentcredia.com;
+
+        # Held once fetched; a miss or a failure is never held.
+        proxy_cache agentcredia_tag;
+        proxy_cache_key $uri;
+        proxy_cache_valid 200 30d;
+        proxy_cache_lock on;
+        proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+
+        # The bytes are passed through unchanged, so the page's integrity value holds.
+        gzip off;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        proxy_hide_header Access-Control-Allow-Origin;
+        add_header Cache-Control $agentcredia_tag_cache always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    location /_ac/tag/ {
+        add_header Cache-Control "no-store" always;
+        return 404;
+    }
+
     location = /_ac/v1/events {
         # Only a POST from your own pages.
         limit_except POST { deny all; }
@@ -59,8 +110,9 @@ server {
         # none of your site's cookies.
         proxy_pass_request_headers off;
         proxy_set_header Content-Type "text/plain;charset=UTF-8";
-        proxy_set_header Authorization "Bearer ${AGENTCREDIA_SECRET_KEY}";
+        proxy_set_header Authorization "Bearer ${AGENTCREDIA_PROXY_KEY}";
         proxy_set_header AgentCredia-Sender tag;
+        proxy_set_header AgentCredia-Forwarder nginx/1;
         proxy_set_header AgentCredia-Address $remote_addr;
         proxy_set_header User-Agent $http_user_agent;
         proxy_set_header Cookie "$agentcredia_session; $agentcredia_token";
@@ -95,8 +147,9 @@ server {
         # none of your site's cookies.
         proxy_pass_request_headers off;
         proxy_set_header Content-Type "text/plain;charset=UTF-8";
-        proxy_set_header Authorization "Bearer ${AGENTCREDIA_SECRET_KEY}";
+        proxy_set_header Authorization "Bearer ${AGENTCREDIA_PROXY_KEY}";
         proxy_set_header AgentCredia-Sender tag;
+        proxy_set_header AgentCredia-Forwarder nginx/1;
         proxy_set_header AgentCredia-Address $remote_addr;
         proxy_set_header User-Agent $http_user_agent;
         proxy_set_header Cookie "$agentcredia_session; $agentcredia_token";

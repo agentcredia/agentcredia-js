@@ -30,7 +30,7 @@ export const TAG_CDN_ORIGIN = 'https://cdn.agentcredia.com';
  * `@agentcredia/tag` built here, held equal to its package's version by the
  * tag's build test.
  */
-export const TAG_RELEASE = '0.1.0';
+export const TAG_RELEASE = '0.1.1';
 
 /** The tag's script address for a version (D146): `https://cdn.agentcredia.com/tag/<version>/actor.js`. */
 export function tagScriptUrl(version: string = TAG_RELEASE): string {

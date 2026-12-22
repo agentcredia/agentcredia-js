@@ -1,0 +1,18 @@
+# The Worker that forwards the browser tag on your own site's path.
+# Deploy with `wrangler deploy` from this folder, after the steps in README.md.
+
+name = "agentcredia-forwarder"
+main = "worker.js"
+compatibility_date = "2026-07-30"
+
+# Your site and the path: change both example.com to your site's host. The
+# Worker answers the tag's paths under /_ac and leaves any other request on
+# the route to your site.
+routes = [{ pattern = "example.com/_ac/*", zone_name = "example.com" }]
+
+[vars]
+# The same path as in the route above and on your pages.
+AGENTCREDIA_PATH = "/_ac"
+
+# The proxy key is a secret, never written here:
+#   wrangler secret put AGENTCREDIA_PROXY_KEY

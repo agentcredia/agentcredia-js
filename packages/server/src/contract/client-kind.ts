@@ -38,17 +38,59 @@ export const isClientKind = (v: unknown): v is ClientKind =>
 export const UNLISTED_TOKEN_MAX_LENGTH = 60;
 
 const BARE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,59}$/;
+const PRODUCT = /(?:^|[\s(;])([A-Za-z0-9][A-Za-z0-9._+-]{0,59})\//g;
+
+/**
+ * The words a browser's User-Agent is built from, which every browser of a
+ * family sends and so name no client of their own: the engine and layout
+ * tokens, the version and build slots, and the base names Blink's and
+ * Gecko's browsers all carry (`Chrome/`, `Safari/`, `Firefox/`). A
+ * User-Agent that looks like a browser and fails our browser check starts
+ * with them, and the research on development read four of them as clients
+ * (plan 37 G2, 22 December 2026). A browser's own name (`Edg/`, `OPR/`,
+ * `SamsungBrowser/`) is not one of them.
+ */
+export const USER_AGENT_PIECES = [
+  'applewebkit',
+  'build',
+  'chrome',
+  'firefox',
+  'gecko',
+  'khtml',
+  'mobile',
+  'presto',
+  'safari',
+  'trident',
+  'version',
+  'webkit',
+] as const;
+
+const PIECES: ReadonlySet<string> = new Set(USER_AGENT_PIECES);
+
+/** True for a word a browser's User-Agent is built from (`USER_AGENT_PIECES`). */
+export const isUserAgentPiece = (token: string): boolean => PIECES.has(token.toLowerCase());
 
 /**
  * The token an unlisted client is listed by: the product token its
  * User-Agent declares (`declaredProductToken`), else the whole User-Agent
  * when it is one bare word (`node`), lower case; null when there is neither.
+ * A browser's piece (`USER_AGENT_PIECES`) is passed over for the next
+ * product token, so a User-Agent made only of pieces gives none.
  */
 export function unlistedClientToken(userAgent: string): string | null {
   const declared = declaredProductToken(userAgent);
   if (declared) {
-    return declared;
+    if (!isUserAgentPiece(declared)) {
+      return declared;
+    }
+    for (const m of userAgent.matchAll(PRODUCT)) {
+      const token = m[1]!.toLowerCase();
+      if (token !== 'mozilla' && !isUserAgentPiece(token)) {
+        return token;
+      }
+    }
+    return null;
   }
-  const bare = userAgent.trim();
-  return BARE_TOKEN.test(bare) && bare.toLowerCase() !== 'mozilla' ? bare.toLowerCase() : null;
+  const bare = userAgent.trim().toLowerCase();
+  return BARE_TOKEN.test(bare) && bare !== 'mozilla' && !isUserAgentPiece(bare) ? bare : null;
 }

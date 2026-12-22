@@ -43,6 +43,7 @@ import {
 } from './decision-report.js';
 import { DEFAULT_ENVELOPE_LIMITS, ENVELOPE_VERSION, MAX_TIME_LENGTH } from './envelope.js';
 import { SENDER_ID_PATTERN } from './identifiers.js';
+import { EVENTS_SCOPE } from './forwarder.js';
 import { KEY_BODY_LENGTH, PUBLIC_KEY_PREFIX, SECRET_KEY_PREFIX } from './keys.js';
 import { ADDRESS_POSITIONS, FORWARDING_HEADERS, SIGNATURE_HEADERS } from './network.js';
 import { HTTP_METHODS, REVIEW_EXPIRY_OUTCOMES, ROUTE_KINDS, ROUTE_MAX_LENGTH } from './policy.js';
@@ -68,9 +69,6 @@ import {
 import { ENVIRONMENTS } from './vocabulary.js';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-
-/** The scope a secret key needs to send events (`vocabulary.ts`'s `SCOPES`). */
-const EVENTS_SCOPE = 'events:write';
 
 const ID = SENDER_ID_PATTERN.source;
 const PUBLIC_KEY = `^${PUBLIC_KEY_PREFIX}[0-9A-Za-z]{${KEY_BODY_LENGTH}}$`;

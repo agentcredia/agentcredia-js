@@ -148,10 +148,41 @@ export function userAgentMatches(pattern: string, userAgent: string): boolean {
  * only the longer one is declared: the header names the narrower client.
  * Two patterns that match and neither contains the other are both kept, so
  * the engine still gives a conflict (D33). The order of `entries` is kept.
- * The engine (which entries a request declares) and the ingest service
- * (which entries' address checks run) both read it, so the two agree.
+ *
+ * A pair override (D415; plan 36 S1) is applied after that: when exactly two
+ * entries are left and one names the other in its `overrides`, only that one
+ * is declared. A link is one-way and exact: three or more entries stay a
+ * conflict, links do not chain, and two entries that name each other stay a
+ * conflict. A link to an entry not in `entries` (deprecated, or not in the
+ * list version read) does nothing. It moves the name only (D415 point 1):
+ * the set-aside entry is not declared, so no check of its runs for this
+ * request.
+ *
+ * The engine (which entries a request declares), the ingest service (which
+ * entries' address checks run) and the exclusion reader (which names a client
+ * claims) all read it, so the three agree (plan 36 S3).
  */
-export function declaredByUserAgent<E extends { userAgentPatterns: readonly string[] }>(
+export function declaredByUserAgent<
+  E extends { id: string; userAgentPatterns: readonly string[]; overrides?: readonly string[] },
+>(entries: readonly E[], userAgent: string): E[] {
+  const declared = byLongestToken(entries, userAgent);
+  if (declared.length !== 2) {
+    return declared;
+  }
+  const [a, b] = declared as [E, E];
+  const aOverB = a.overrides?.includes(b.id) === true;
+  const bOverA = b.overrides?.includes(a.id) === true;
+  if (aOverB && !bOverA) {
+    return [a];
+  }
+  if (bOverA && !aOverB) {
+    return [b];
+  }
+  return declared;
+}
+
+/** The entries a User-Agent declares by the longest token alone (plan 17 S3). */
+function byLongestToken<E extends { userAgentPatterns: readonly string[] }>(
   entries: readonly E[],
   userAgent: string
 ): E[] {

@@ -1,0 +1,176 @@
+# AgentCredia: the browser tag on your own site's path, on CloudFront.
+# https://docs.agentcredia.com
+#
+# Create this stack in us-east-1 (Lambda@Edge and CloudFront's own resources
+# live there). It makes the pieces; it does not touch your distribution. Add
+# the two origins and the two cache behaviours to your distribution yourself,
+# from the stack's outputs: README.md lists them.
+#
+# The proxy key is never in this template. It is in a Secrets Manager secret
+# of yours, in us-east-1, whose ARN you give here; only the function's role
+# may read it.
+#
+# Built from forwarders/cloudfront-template.yaml of @agentcredia/tag, with the
+# files function's code written in. Do not edit: take a newer copy instead.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: The browser tag's files and sends on a path of your own CloudFront distribution (AgentCredia forwarder, version 1).
+
+Parameters:
+  ProxyKeySecretArn:
+    Type: String
+    Description: The ARN of the Secrets Manager secret, in us-east-1, whose text is your proxy key.
+    AllowedPattern: '^arn:[a-z-]+:secretsmanager:us-east-1:[0-9]{12}:secret:.+$'
+  CodeBucket:
+    Type: String
+    Description: The S3 bucket, in us-east-1, that holds the zip of sends/index.js.
+  CodeKey:
+    Type: String
+    Description: The zip's key in that bucket.
+  NamePrefix:
+    Type: String
+    Default: agentcredia-forwarder
+    AllowedPattern: '^[A-Za-z0-9-]{1,40}$'
+
+Resources:
+  # The tag's files: only the path's prefix is removed, and CloudFront caches the file.
+  FilesFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${NamePrefix}-files'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Serves the browser tag's files from a path of this site.
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        // AgentCredia: a forwarder for the browser tag. https://docs.agentcredia.com
+        // Built from forwarders/cloudfront-files.ts of @agentcredia/tag. Do not edit: take a newer copy instead.
+        /* eslint-disable */
+
+
+        // forwarders/cloudfront-files.ts
+        var FILE = /^(?:\/[A-Za-z0-9._~-]+)+(\/tag\/\d{1,4}\.\d{1,4}\.\d{1,4}\/(?:actor|actor-deferred|actor-debug)\.js)$/;
+        var refused = (statusCode, statusDescription) => ({
+          statusCode,
+          statusDescription,
+          headers: { "cache-control": { value: "no-store" } }
+        });
+        function handler(event) {
+          const request = event.request;
+          if (request.method !== "GET" && request.method !== "HEAD") {
+            return refused(405, "Method Not Allowed");
+          }
+          const m = FILE.exec(request.uri);
+          if (m === null) {
+            return refused(404, "Not Found");
+          }
+          request.uri = m[1];
+          request.querystring = {};
+          request.cookies = {};
+          return request;
+        }
+
+  FilesResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub '${NamePrefix}-files'
+        SecurityHeadersConfig:
+          ContentTypeOptions:
+            Override: true
+
+  # The tag's sends: what of the browser's request reaches the function, and nothing more.
+  SendsOriginRequestPolicy:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: !Sub '${NamePrefix}-sends'
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers:
+            - Host
+            - Origin
+            - Sec-Fetch-Site
+            - User-Agent
+            - Sec-CH-UA
+        CookiesConfig:
+          CookieBehavior: whitelist
+          Cookies:
+            - ac_session
+            - ac_token
+        QueryStringsConfig:
+          QueryStringBehavior: none
+
+  SendsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+                - edgelambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'
+      Policies:
+        - PolicyName: read-the-proxy-key
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ProxyKeySecretArn
+
+  SendsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${NamePrefix}-sends'
+      Description: Passes the browser tag's sends on to AgentCredia with the proxy key.
+      Runtime: nodejs22.x
+      Handler: index.handler
+      MemorySize: 128
+      Timeout: 15
+      Role: !GetAtt SendsRole.Arn
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+
+  SendsVersion:
+    Type: AWS::Lambda::Version
+    DeletionPolicy: Retain
+    Properties:
+      FunctionName: !Ref SendsFunction
+
+Outputs:
+  FilesOriginDomain:
+    Description: The origin of the behaviour <path>/tag/* (HTTPS only, no custom header).
+    Value: cdn.agentcredia.com
+  FilesFunctionArn:
+    Description: Associate with <path>/tag/* on the viewer request.
+    Value: !GetAtt FilesFunction.FunctionMetadata.FunctionARN
+  FilesCachePolicyId:
+    Description: The managed policy CachingOptimized, for <path>/tag/*. No origin request policy on that behaviour.
+    Value: 658327ea-f89d-4fab-a63d-7e88639e58f6
+  FilesResponseHeadersPolicyId:
+    Description: The response headers policy of <path>/tag/*.
+    Value: !Ref FilesResponseHeadersPolicy
+  SendsOriginDomain:
+    Description: The origin of the behaviour <path>/v1/* (HTTPS only). The function answers itself, so this origin is never called; it carries the custom header below.
+    Value: ingest.agentcredia.com
+  SendsOriginCustomHeaderName:
+    Description: The custom header of that origin.
+    Value: x-agentcredia-proxy-key-secret
+  SendsOriginCustomHeaderValue:
+    Description: Its value, the secret's ARN (never the key).
+    Value: !Ref ProxyKeySecretArn
+  SendsFunctionVersionArn:
+    Description: Associate with <path>/v1/* on the origin request, with the body included.
+    Value: !Ref SendsVersion
+  SendsCachePolicyId:
+    Description: The managed policy CachingDisabled, for <path>/v1/*. Allow every method on that behaviour.
+    Value: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+  SendsOriginRequestPolicyId:
+    Description: The origin request policy of <path>/v1/*.
+    Value: !Ref SendsOriginRequestPolicy

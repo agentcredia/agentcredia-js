@@ -15,14 +15,17 @@ export const CONTRACT_VERSION = 1;
 
 /**
  * What a secret key may do (D96): write events, request decisions, read data,
- * and delete one visitor on the customer's request (plan 06 H2, D175), a
- * scope never given to a key by default.
+ * delete one visitor on the customer's request (plan 06 H2, D175), a scope
+ * never given to a key by default, and pass the browser tag's sends on from
+ * the customer's own site (plan 38 B1, D417; `forwarder.ts`), the one scope
+ * of a proxy key.
  */
 export const SCOPES = [
   'events:write',
   'decisions:request',
   'data:read',
   'visitors:delete',
+  'tag:forward',
 ] as const;
 export type Scope = (typeof SCOPES)[number];
 

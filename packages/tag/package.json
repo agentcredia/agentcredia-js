@@ -1,6 +1,6 @@
 {
   "name": "@agentcredia/tag",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Proof of Actor's browser tag: one async script with no dependency, under 15 KB as delivered, and the same tag as a module for an app that bundles it.",
   "license": "MIT",
   "repository": {

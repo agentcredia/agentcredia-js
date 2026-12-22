@@ -38,7 +38,10 @@ export async function serveTagRequest(
   const like = asRequestLike(request);
   const declared = Number(request.headers.get('content-length'));
   let body: Uint8Array | null = null;
-  if (!(Number.isFinite(declared) && declared > TAG_PATH_MAX_BODY_BYTES)) {
+  if (route === 'file') {
+    // One of the tag's files (plan 38 C1): asked for with no body.
+    body = new Uint8Array(0);
+  } else if (!(Number.isFinite(declared) && declared > TAG_PATH_MAX_BODY_BYTES)) {
     try {
       body = new Uint8Array(await request.arrayBuffer());
     } catch {
@@ -52,6 +55,7 @@ export async function serveTagRequest(
           headers: like.headers as Record<string, string | undefined>,
           body,
           network: client.network(like),
+          path: new URL(request.url).pathname,
         })
       : { status: 413, headers: {}, body: new Uint8Array(0) };
   const headers = new Headers();
@@ -59,6 +63,10 @@ export async function serveTagRequest(
     for (const one of Array.isArray(v) ? v : [v]) {
       headers.append(k, one);
     }
+  }
+  // A HEAD's answer names the file's length and carries no body.
+  if (a.body.byteLength === 0) {
+    headers.delete('content-length');
   }
   return new Response(a.status === 204 || a.body.byteLength === 0 ? null : a.body, {
     status: a.status,

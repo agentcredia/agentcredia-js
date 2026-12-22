@@ -17,6 +17,7 @@ import { isWellFormedKey, KEY_PREFIXES, SECRET_KEY_ENV_VAR, SOURCE_KEY_ENV_VAR }
 import { POLICY_COPY_PATH, POLICY_COPY_SOURCE_PARAM } from './contract/policy-copy.js';
 import { ACTOR_URL, RESULT_PATH } from './contract/result-request.js';
 import { REVIEW_STATUS_PATH } from './contract/review.js';
+import { TAG_CDN_ORIGIN } from './contract/tag.js';
 import { TOKEN_KEY_SET_PATH } from './contract/token.js';
 import { API_URL, VISITOR_DELETIONS_PATH } from './contract/visitor-deletion.js';
 import { ENVIRONMENTS, isEnvironment, type Environment } from './contract/vocabulary.js';
@@ -42,6 +43,12 @@ export interface AgentCrediaOptions {
    */
   actorEndpoint?: string;
   /**
+   * The origin the browser tag's files are fetched from, for `tagPath`
+   * (plan 38 C1); `https://cdn.agentcredia.com` unless set. Plain http only
+   * to this machine.
+   */
+  tagEndpoint?: string;
+  /**
    * The API's origin, where a visitor's deletion is asked for (plan 06 H2);
    * `https://api.agentcredia.com` unless set. Plain http only to this machine.
    */
@@ -60,6 +67,8 @@ export interface ResolvedConfig {
   tokenKeysUrl: string;
   /** The full URL the tag's token requests are passed on to (plan 05 E2). */
   resultUrl: string;
+  /** The origin the tag's files are fetched from, for `tagPath` (plan 38 C1). */
+  tagFilesOrigin: string;
   /** The full URL a visitor's deletion is asked for and read at (plan 06 H2). */
   visitorDeletionsUrl: string;
   /** The full URL the policy copy is polled at, naming this source (plan 07 E1). */
@@ -134,6 +143,15 @@ export function resolveConfig(
       'actorEndpoint must be https (plain http only to this machine)'
     );
   }
+  let tag: URL;
+  try {
+    tag = new URL(options.tagEndpoint ?? TAG_CDN_ORIGIN);
+  } catch {
+    throw new AgentCrediaConfigError('tagEndpoint is not a URL');
+  }
+  if (tag.protocol !== 'https:' && !(tag.protocol === 'http:' && LOOPBACK.test(tag.hostname))) {
+    throw new AgentCrediaConfigError('tagEndpoint must be https (plain http only to this machine)');
+  }
   let api: URL;
   try {
     api = new URL(options.apiEndpoint ?? API_URL);
@@ -151,6 +169,7 @@ export function resolveConfig(
     eventsUrl: `${url.origin}${eventsPath}`,
     tokenKeysUrl: `${actor.origin}${TOKEN_KEY_SET_PATH}`,
     resultUrl: `${actor.origin}${RESULT_PATH}`,
+    tagFilesOrigin: tag.origin,
     decisionReportsUrl: `${actor.origin}${DECISION_REPORTS_PATH}`,
     decisionUrl: `${actor.origin}${DECISION_PATH}`,
     reviewsUrl: `${actor.origin}${REVIEW_STATUS_PATH}`,

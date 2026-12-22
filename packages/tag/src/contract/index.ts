@@ -39,6 +39,8 @@ export * from './tag.js';
 export * from './tag-release.js';
 export * from './result-request.js';
 export * from './forward.js';
+export * from './forwarder.js';
+export * from './tag-path.js';
 export * from './visitor.js';
 export * from './visitor-deletion.js';
 export * from './user-agent.js';

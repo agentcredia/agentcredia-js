@@ -99,12 +99,14 @@ export interface PageLife {
   /** Adds what a later row computes to an evidence send (D6). */
   setEvidence(build: () => ActorEvent['facts']): void;
   /**
-   * The page view's activity (D250, plan 16 C5): `facts` gives what has not
-   * been sent yet, or null, and rides every collector send of the page view
-   * as a second event; `newPageView` is called as a page view begins.
+   * The page view's activity (D250, plan 16 C5): `facts` gives the page time
+   * and, with `actions`, the actions not sent yet, or null; it rides every
+   * collector send of the page view as a second event, the actions only on
+   * the send when hidden, the end, a submit and a send the page asks for
+   * (plan 35 H2). `newPageView` is called as a page view begins.
    */
   setActivity(activity: {
-    facts(ended: boolean): ActorEvent['facts'] | null;
+    facts(ended: boolean, actions: boolean): ActorEvent['facts'] | null;
     newPageView(): void;
   }): void;
   /** Sends the current page view's activity now, alone, when there is any (a submit). */
@@ -137,13 +139,22 @@ export function startPageLife(
   let evidence: () => ActorEvent['facts'] = () =>
     (input ? { [SUMMARY_FACTS_KEY]: summaryFacts(input.summary()) } : {}) as ActorEvent['facts'];
   let activity: {
-    facts(ended: boolean): ActorEvent['facts'] | null;
+    facts(ended: boolean, actions: boolean): ActorEvent['facts'] | null;
     newPageView(): void;
   } | null = null;
   // Whether the page view's last send, with `ended`, has gone (D250 point 3).
   let endSent = false;
 
-  const post = (event: ActorEvent, onAnswer?: (a: Answer) => void, ended = false): void => {
+  // `actions`: whether this send carries the actions waiting (plan 35 H2; D412
+  // Q7 clarified): the send when hidden, the page view's end, a submit and a
+  // send the page asks for. The early send, the quiet sends and a declaration
+  // carry page time alone, which stays on every send (D250 point 3).
+  const post = (
+    event: ActorEvent,
+    onAnswer?: (a: Answer) => void,
+    ended = false,
+    actions = false
+  ): void => {
     if (life.stopped()) {
       return;
     }
@@ -159,7 +170,9 @@ export function startPageLife(
     // What the actor did since the last send (D250 point 4): a second event
     // of the same page view, never a request of its own but for a submit.
     const done =
-      event.kind !== 'activity' && event.pageViewId ? activity?.facts(ended || endSent) : null;
+      event.kind !== 'activity' && event.pageViewId
+        ? activity?.facts(ended || endSent, actions)
+        : null;
     if (done) {
       events.push({
         id: newId(),
@@ -211,13 +224,15 @@ export function startPageLife(
         facts: send ? { ...evidence(), [SEND_FACTS_KEY]: send } : evidence(),
       },
       undefined,
-      ended
+      ended,
+      // Every send but a quiet one: hidden, the end, and a send the page asks for.
+      send !== 'quiet'
     );
   };
 
-  // The page view's activity alone, when there is any.
+  // The page view's activity alone, when there is any: a submit's, or the end's.
   const sendActivity = (ended = false): void => {
-    const done = pageViewId !== null ? activity?.facts(ended || endSent) : null;
+    const done = pageViewId !== null ? activity?.facts(ended || endSent, true) : null;
     if (done) {
       post({
         id: newId(),

@@ -24,12 +24,14 @@
 import { ACTIVITY_CAPTURES, LINK_ADDRESS_SETTINGS, type ActivityCapture, type LinkAddressSetting } from './contract/activity.js';
 import { isWellFormedKey, SOURCE_KEY_ENV_VAR } from './contract/keys.js';
 import { TAG_MODES, type TagMode } from './contract/summary.js';
+import { tagScriptPath } from './contract/tag-path.js';
 import { TAG_RELEASE_INTEGRITY } from './contract/tag-release.js';
 import { TAG_ATTRIBUTES, tagScriptUrl } from './contract/tag.js';
 import { isEnvironment, type Environment } from './contract/vocabulary.js';
 
 import { createClient, type AgentCrediaClient, type CreateClientOptions } from './client.js';
 import { AgentCrediaConfigError } from './config.js';
+import { checkTagPath } from './forward.js';
 import type { RequestLike } from './request.js';
 import { asRequestLike, serveTagRequest } from './web.js';
 
@@ -72,7 +74,8 @@ export type NextProxy = ((
  */
 export function agentcredia(options: NextOptions = {}): NextProxy {
   const { serverless = false, routeName, ...clientOptions } = options;
-  const client = createClient(clientOptions);
+  // A serverless function's client is never closed: its counts ride every send (plan 35 I1).
+  const client = createClient(clientOptions, serverless ? { countsOnEverySend: true } : {});
   const proxy = ((request: Request, event?: WaitUntilLike) => {
     // The browser tag's same-origin path (plan 05 E2), when `tagPath` is set:
     // answered here, passed on to AgentCredia.
@@ -128,6 +131,13 @@ export interface TagScriptOptions {
    * `full` the whole address.
    */
   linkAddress?: LinkAddressSetting;
+  /**
+   * The same path the proxy was given as `tagPath` (`'/_ac'`): the script is
+   * then loaded from your own site and the tag sends through it, so the page
+   * asks no other origin for anything (plan 38 C3). The file is the published
+   * one, byte for byte, so the integrity value still holds.
+   */
+  tagPath?: string;
   /** Read in place of `process.env`. */
   env?: Readonly<Record<string, string | undefined>>;
 }
@@ -138,8 +148,10 @@ export interface TagScriptAttributes {
   src: string;
   /** The published file's integrity value (D57): the browser refuses any other file at the address. */
   integrity: string;
-  /** Needed for the browser to check a script from another origin. */
-  crossOrigin: 'anonymous';
+  /** Needed for the browser to check a script from another origin; absent on your own path. */
+  crossOrigin?: 'anonymous';
+  'data-collector'?: string;
+  'data-actor'?: string;
   'data-key': string;
   'data-mode': TagMode;
   'data-env'?: Environment;
@@ -191,13 +203,17 @@ export function tagScript(options: TagScriptOptions): TagScriptAttributes {
       `linkAddress is not one of ${LINK_ADDRESS_SETTINGS.map((c) => `'${c}'`).join(', ')}`
     );
   }
+  // Checked as the proxy checks it, so the element and the proxy cannot disagree on its shape.
+  const base = options.tagPath === undefined ? null : checkTagPath(options.tagPath);
   return {
     async: true,
-    src: tagScriptUrl(),
+    src: base === null ? tagScriptUrl() : tagScriptPath(base),
     integrity: TAG_RELEASE_INTEGRITY,
-    crossOrigin: 'anonymous',
+    // Same-origin on the site's own path: the browser checks the file with no CORS request.
+    ...(base === null ? { crossOrigin: 'anonymous' } : {}),
     [TAG_ATTRIBUTES.key]: key,
     [TAG_ATTRIBUTES.mode]: mode,
+    ...(base === null ? {} : { [TAG_ATTRIBUTES.collector]: base, [TAG_ATTRIBUTES.actor]: base }),
     ...(options.environment ? { [TAG_ATTRIBUTES.env]: options.environment } : {}),
     // The tag's default is `auto`: named only when the page sets another.
     ...(options.actions ? { [TAG_ATTRIBUTES.actions]: options.actions } : {}),

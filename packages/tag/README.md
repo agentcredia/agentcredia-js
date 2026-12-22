@@ -158,8 +158,8 @@ Paste the tag once inside the `<head>` of every page, with your source's key fro
 ```html
 <script
   async
-  src="https://cdn.agentcredia.com/tag/0.1.0/actor.js"
-  integrity="sha384-LMeCmjWjD0ffR4ETYpWpXg4Wuq1eZAvMqYR7q2X6IZMWRYud41jI/3XUd9tW9PFi"
+  src="https://cdn.agentcredia.com/tag/0.1.1/actor.js"
+  integrity="sha384-M4mCby8fLqwto5/rJpccK4HzkCdEuQef6l4bT35LeKziLYgq0PTCI+XbuUd6aaZh"
   crossorigin="anonymous"
   data-key="ac_pk_..."
   data-mode="measurement"
@@ -217,7 +217,7 @@ A link's address is recorded as its origin and path, such as `https://shop.examp
 ></script>
 ```
 
-It never records what is typed in a field, a file's name or the clipboard. At most 50 actions are kept a page view; past that, the page view says the limit was reached.
+It never records what is typed in a field, a file's name or the clipboard. At most 50 actions are kept a page view; past that, the page view says the limit was reached. The actions leave with the tag's send when the page is hidden, at the page view's end, when a form is submitted, and on `agentcredia('flush')`, never one request a click.
 
 **Name an action** on an element or a form, or from your code. A name is lower case letters, digits, `_`, `.`, `:` and `-`, up to 64 characters; one of another shape is dropped.
 
@@ -264,7 +264,15 @@ The tag defines `window.agentcredia` as soon as it loads; calls made before then
 
 ### Sending through your own site
 
-The tag can send to a path on your own site instead of AgentCredia's hosts, passed on by the server SDK or by a plain proxy: [recipes/same-origin](recipes/same-origin/README.md).
+The tag can load and send through your own site instead of AgentCredia's hosts, in two ways:
+
+- **A path on your site,** such as `/k7m2q`: `src` is `/k7m2q/tag/<version>/actor.js`, and `data-collector` and `data-actor` are `/k7m2q` (`collectorOrigin` and `actorOrigin` in `startTag`). Something of yours serves the path: the server SDK (`tagPath`), the Python package (`tag_path`), or a forwarder from this package's recipes, which takes a proxy key:
+  - [recipes/cloudflare-worker](recipes/cloudflare-worker/README.md), for a site behind Cloudflare;
+  - [recipes/cloudfront](recipes/cloudfront/README.md), for a site behind a CloudFront distribution of your own;
+  - [recipes/same-origin](recipes/same-origin/README.md), for nginx or Caddy.
+- **A subdomain of your site,** such as `m.example.com`, pointed at AgentCredia in DNS and added on Integrations: `src` is `https://m.example.com/tag/<version>/actor.js`, with `crossorigin="anonymous"`, and `data-collector` and `data-actor` are `https://m.example.com`.
+
+Either way the file is the published one, byte for byte, so the `integrity` value holds. An element names one route: if it does not answer, the tag does not load, and it does not fall back to another. This loads and sends the tag through your own site; it does not promise that every browser extension leaves the route alone.
 
 ### Security
 

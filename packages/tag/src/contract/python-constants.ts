@@ -76,7 +76,28 @@ import {
   DECISION_REPORTS_MAX_BYTES,
   DECISION_REPORTS_PATH,
 } from './decision-report.js';
-import { DECLARATION_BY, DECLARATION_FACTS_KEY, DECLARATION_FEATURE_PATTERN } from './tag.js';
+import {
+  DECLARATION_BY,
+  DECLARATION_FACTS_KEY,
+  DECLARATION_FEATURE_PATTERN,
+  TAG_ATTRIBUTES,
+  TAG_CDN_ORIGIN,
+  TAG_RELEASE,
+} from './tag.js';
+import { TAG_RELEASE_INTEGRITY } from './tag-release.js';
+import { ACTIVITY_CAPTURES, LINK_ADDRESS_SETTINGS } from './activity.js';
+import { TAG_MODES } from './summary.js';
+import {
+  TAG_FILES,
+  TAG_FILES_FOLDER,
+  TAG_FILE_CACHE_CONTROL,
+  TAG_FILE_CONTENT_TYPE,
+  TAG_FILE_MAX_BYTES,
+  TAG_FILE_VERSIONS_HELD,
+  TAG_SCRIPT_FILE,
+  TAG_VERSION_PATTERN,
+} from './tag-path.js';
+import { FORWARDER_HEADER, forwarderHeader } from './forwarder.js';
 import { SENDER_ID_MAX_LENGTH, SENDER_ID_PATTERN } from './identifiers.js';
 import {
   SEC_PURPOSE_PREFETCH,
@@ -458,6 +479,31 @@ export function pythonConstants(): Record<string, unknown> {
       // The browser's Sec-CH-UA, passed on beside its User-Agent (plan 19 C3; D312).
       secChUaHeader: SEC_CH_UA_HEADER,
       brandsReadMaxLength: BRANDS_READ_MAX_LENGTH,
+      // The forwarder's own name (plan 38 B1; D417): the version is the package's.
+      forwarderHeader: FORWARDER_HEADER,
+      forwarderName: forwarderHeader('sdk-python', '0').split('/')[0]!,
+      // The tag's files under the path (plan 38 S1): what is served, and from where.
+      files: {
+        origin: TAG_CDN_ORIGIN,
+        folder: TAG_FILES_FOLDER,
+        names: TAG_FILES,
+        versionPattern: TAG_VERSION_PATTERN.source,
+        cacheControl: TAG_FILE_CACHE_CONTROL,
+        contentType: TAG_FILE_CONTENT_TYPE,
+        versionsHeld: TAG_FILE_VERSIONS_HELD,
+        maxBytes: TAG_FILE_MAX_BYTES,
+      },
+      // The tag's element, for the helper that writes it (plan 38 C3).
+      element: {
+        release: TAG_RELEASE,
+        integrity: TAG_RELEASE_INTEGRITY,
+        script: TAG_SCRIPT_FILE,
+        attributes: TAG_ATTRIBUTES,
+        modes: TAG_MODES,
+        actions: ACTIVITY_CAPTURES,
+        linkAddresses: LINK_ADDRESS_SETTINGS,
+        sourceKeyEnvVar: SOURCE_KEY_ENV_VAR,
+      },
     },
     visitorDeletion: {
       kinds: VISITOR_DELETION_KINDS,

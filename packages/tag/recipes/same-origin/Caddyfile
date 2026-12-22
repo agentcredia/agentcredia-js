@@ -1,0 +1,144 @@
+# The browser tag on your own site's path with a plain proxy (Caddy): D57,
+# D163 and D417.
+#
+# The page loads the tag from /_ac/tag/<version>/actor.js with
+# data-collector="/_ac" and data-actor="/_ac"; this proxy serves the tag's
+# files from AgentCredia's address, unchanged, and passes the tag's two
+# requests on to AgentCredia. Use it when your server runs neither the Node.js
+# nor the Python server SDK; their `tagPath` and `tag_path` options do the
+# same and also report the visitor's address (see each SDK's README).
+#
+# The key stays in the proxy's own environment and never in a page: set
+# AGENTCREDIA_PROXY_KEY there, and SITE_UPSTREAM to your site. Make a proxy
+# key for it on Integrations: it can pass the tag's requests on and do nothing
+# else.
+#
+# The visitor's address: this proxy passes the connection's address in
+# AgentCredia-Address, which AgentCredia uses only to count unique visitors
+# and then drops; it is never stored. It is not a full report of the
+# connection, so an address check stays "not checked" for these requests.
+# With a CDN or a load balancer in front of Caddy, set `trusted_proxies` in
+# the global options so {client_ip} is the visitor's; otherwise every visitor
+# looks like your CDN, and visitors are under-counted.
+#
+# The browser's User-Agent is passed on as the request's own: AgentCredia
+# keeps only its browser and system families (Chrome on macOS, say), to count
+# unique visitors, never the string itself.
+#
+# Caddy has no cache and no request limit of its own. A browser keeps each of
+# the tag's files for a year, so a file is fetched from AgentCredia once per
+# visitor's browser; put a cache in front of this path if you have one. With
+# the key, the tag's requests are held to your key's limit, so limit each
+# visitor in whatever stands in front of Caddy.
+
+# What a passed-on request carries: its body and the browser's User-Agent, and
+# nothing else the browser sent (no Authorization and no AgentCredia-* header
+# of its own, none of your site's cookies).
+(agentcredia_passed_on) {
+	header_up -*
+	header_up Host {args[0]}
+	header_up Content-Type "text/plain;charset=UTF-8"
+	header_up Authorization "Bearer {$AGENTCREDIA_PROXY_KEY}"
+	header_up AgentCredia-Sender tag
+	header_up AgentCredia-Forwarder caddy/1
+	header_up AgentCredia-Address {client_ip}
+	header_up User-Agent {http.request.header.User-Agent}
+	header_up Cookie "{ac_session}; {ac_token}"
+	header_down -Access-Control-Allow-Origin
+}
+
+:8080 {
+	# The tag's files: exactly /_ac/tag/<version>/<file>, a version of three
+	# numbers and one of the tag's three files.
+	@ac_file {
+		method GET HEAD
+		path_regexp ac_file ^/_ac(/tag/\d{1,4}\.\d{1,4}\.\d{1,4}/(?:actor|actor-deferred|actor-debug)\.js)$
+	}
+	handle @ac_file {
+		# Nothing the browser sent is passed on: no header, no cookie, no query.
+		rewrite * {re.ac_file.1}?
+		reverse_proxy https://cdn.agentcredia.com {
+			header_up -*
+			header_up Host cdn.agentcredia.com
+
+			# A file is cached by browsers for a year; a miss or a failure never is.
+			# The bytes are passed through unchanged, so the page's integrity value holds.
+			@ac_ok status 200
+			handle_response @ac_ok {
+				header {
+					Cache-Control "public, max-age=31536000, immutable"
+					X-Content-Type-Options nosniff
+					-Set-Cookie
+					-Expires
+					-Access-Control-Allow-Origin
+					defer
+				}
+				copy_response
+			}
+			handle_response {
+				header Cache-Control no-store
+				respond 404
+			}
+		}
+	}
+	# Nothing else under /_ac/tag/ is fetched from anywhere.
+	handle /_ac/tag/* {
+		header Cache-Control no-store
+		respond 404
+	}
+
+	# Only the tag's own cookies (ac_...) are passed on.
+	map {http.request.cookie.ac_session} {ac_session} {
+		"" ""
+		default "ac_session={http.request.cookie.ac_session}"
+	}
+	map {http.request.cookie.ac_token} {ac_token} {
+		"" ""
+		default "ac_token={http.request.cookie.ac_token}"
+	}
+
+	# Only a POST from your own pages.
+	@ac_other_site header_regexp Sec-Fetch-Site ^(cross-site|same-site|none)$
+	@ac_not_post not method POST
+
+	handle /_ac/v1/events {
+		respond @ac_not_post 403
+		respond @ac_other_site 403
+		request_body {
+			max_size 200KB
+		}
+		rewrite * /v1/events?
+		reverse_proxy https://ingest.agentcredia.com {
+			import agentcredia_passed_on ingest.agentcredia.com
+		}
+	}
+
+	# The token comes back as an HttpOnly cookie on your site (ac_token), never
+	# in the body, so your page's script cannot read it.
+	handle /_ac/v1/result {
+		respond @ac_not_post 403
+		respond @ac_other_site 403
+		request_body {
+			max_size 200KB
+		}
+		rewrite * /v1/result?
+		reverse_proxy https://actor.agentcredia.com {
+			import agentcredia_passed_on actor.agentcredia.com
+		}
+	}
+
+	# Consent withdrawn: the tag asks once to clear its HttpOnly token cookie,
+	# which page script cannot delete. Answered here; nothing is passed on.
+	handle /_ac/v1/clear-token {
+		respond @ac_not_post 403
+		respond @ac_other_site 403
+		header Set-Cookie "ac_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+		header Cache-Control no-store
+		respond 204
+	}
+
+	# Your site as before.
+	handle {
+		reverse_proxy {$SITE_UPSTREAM}
+	}
+}

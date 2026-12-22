@@ -132,6 +132,46 @@ export const EDGE_PLATFORM_HEADERS = {
 } as const;
 export type EdgePlatform = keyof typeof EDGE_PLATFORM_HEADERS;
 
+/**
+ * Edge platforms that give the function the viewer's address itself, with no
+ * header (plan 38 B1; D417 point 5): a forwarder there reports it as the
+ * peer address. CloudFront gives a Lambda@Edge function the viewer's address
+ * as the request's `clientIp`; its `CloudFront-Viewer-Address` header also
+ * carries a port and is not read. Only a standalone forwarder names one of
+ * these.
+ */
+export const EDGE_PLATFORM_PEERS = ['cloudfront'] as const;
+export type EdgePeerPlatform = (typeof EDGE_PLATFORM_PEERS)[number];
+
+/**
+ * Cloudflare's Pseudo IPv4 (plan 38 A1): where a zone overwrites
+ * `CF-Connecting-IP` with a made-up IPv4 address, `Cf-Pseudo-IPv4` holds the
+ * same value and the visitor's own address is in `CF-Connecting-IPv6`. A
+ * forwarder on Cloudflare then reports that one.
+ */
+export const CLOUDFLARE_PSEUDO_IPV4_HEADER = 'cf-pseudo-ipv4';
+export const CLOUDFLARE_IPV6_HEADER = 'cf-connecting-ipv6';
+
+/** The platform name of Cloudflare Workers, as `EDGE_PLATFORM_HEADERS` keys it. */
+export const CLOUDFLARE_PLATFORM = 'cloudflare-workers' satisfies EdgePlatform;
+
+/**
+ * The visitor's address as Cloudflare gave it to a Worker (plan 38 D1):
+ * `CF-Connecting-IP`, unless Pseudo IPv4 overwrote it (`Cf-Pseudo-IPv4`
+ * holds the same value) and `CF-Connecting-IPv6` is there, which is then
+ * the visitor's own. What a Worker reports under `cf-connecting-ip`.
+ */
+export function cloudflareAddress(
+  connectingIp: string | null | undefined,
+  pseudoIpv4: string | null | undefined,
+  connectingIpv6: string | null | undefined
+): string | undefined {
+  if (connectingIp && pseudoIpv4 && connectingIpv6 && pseudoIpv4.trim() === connectingIp.trim()) {
+    return connectingIpv6;
+  }
+  return connectingIp ?? undefined;
+}
+
 /** What a server SDK sends about the connection, as raw facts (D10, D58). */
 export interface NetworkFacts {
   /** The connection's peer address as the server saw it. */

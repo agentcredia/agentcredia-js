@@ -39,7 +39,7 @@ import { createHmac } from 'node:crypto';
 import { BROWSER_HEADERS_KEY, browserHeaderFacts, TAG_SERVED_KEY } from './contract/browser-headers.js';
 import { DEFAULT_ENVELOPE_LIMITS, routePath, type Facts } from './contract/envelope.js';
 import { NAMED_HEADERS_KEY, namedHeadersOf } from './contract/named-headers.js';
-import { CHECK_HEADERS, FORWARDING_HEADERS, GENERATED_SDK_HEADER_PREFIX, isCredentialHeader, NETWORK_FACTS_KEY, NODE_PLATFORM, REQUEST_FACTS_KEY, REQUEST_HEADERS_KEY, type NetworkFacts, type ProxyLayout } from './contract/network.js';
+import { CHECK_HEADERS, CLOUDFLARE_IPV6_HEADER, CLOUDFLARE_PLATFORM, CLOUDFLARE_PSEUDO_IPV4_HEADER, cloudflareAddress, EDGE_PLATFORM_HEADERS, FORWARDING_HEADERS, GENERATED_SDK_HEADER_PREFIX, isCredentialHeader, NETWORK_FACTS_KEY, NODE_PLATFORM, REQUEST_FACTS_KEY, REQUEST_HEADERS_KEY, type NetworkFacts, type ProxyLayout } from './contract/network.js';
 import { CALLER_FACTS_KEY } from './contract/session.js';
 import { SPECULATIVE_FACTS_KEY, speculativeMarkOf } from './contract/speculative.js';
 import { TEST_LINK_FACTS_KEY, testLinkIdOfUrl } from './contract/test-link.js';
@@ -230,6 +230,18 @@ export function createRequestReader(
       const value = one(request.headers[name]);
       if (value !== undefined && value.length <= maxValue) {
         forwarded[name] = value;
+      }
+    }
+    // Cloudflare's Pseudo IPv4 (plan 38 D1): the made-up IPv4 address is not the visitor's.
+    if (platform === CLOUDFLARE_PLATFORM) {
+      const header = EDGE_PLATFORM_HEADERS[CLOUDFLARE_PLATFORM];
+      const own = cloudflareAddress(
+        forwarded[header],
+        one(request.headers[CLOUDFLARE_PSEUDO_IPV4_HEADER]),
+        one(request.headers[CLOUDFLARE_IPV6_HEADER])
+      );
+      if (own !== undefined && own.length <= maxValue) {
+        forwarded[header] = own;
       }
     }
     return {

@@ -10,8 +10,10 @@
  * arguments and reads no clock, no database and no network.
  *
  *   1. The name claimed: the agent list entries an event's client names by
- *      its User-Agent (the longest token winning, `declaredByUserAgent`) and,
- *      for a server's event, by the listed headers it carries (D265). For a
+ *      its User-Agent (the longest token winning, then a reviewed pair's
+ *      link, `declaredByUserAgent`; D415) and, for a server's event whose
+ *      User-Agent names none, by the listed headers it carries (D265), as the
+ *      engine names them. For a
  *      tag's send, the browser's User-Agent as the collector read it, direct
  *      or passed on (D310). No check runs and no address is read: an
  *      excluded name hides whoever claims it (D350).
@@ -88,6 +90,11 @@ export interface ExclusionEntry {
   userAgentPatterns: readonly string[];
   /** Patterns of kind `header` (D265). */
   headerPatterns: readonly string[];
+  /**
+   * The listed entries this one wins over (D415, plan 36): the same links the
+   * engine reads, applied by the same matcher (`declaredByUserAgent`).
+   */
+  overrides?: readonly string[];
 }
 
 /** An app's switches, as they ride with its key (plan 26 2.2). */
@@ -144,10 +151,14 @@ export function claimedEntries<E extends ExclusionEntry>(
   const byUserAgent = new Set(declaredByUserAgent(entries, factHeader(facts, 'user-agent') ?? ''));
   const sent = readNamedHeaders(record(facts)?.[NAMED_HEADERS_KEY]);
   const signatureAgent = factHeader(facts, SIGNATURE_AGENT_HEADER);
+  // The engine's rule (plan 09 B6; plan 36 B3, S3): a header names an entry
+  // only when the User-Agent names none, or the same one, so an entry a link
+  // set aside never comes back by a header as a second claimed name.
   return entries.filter(
     (e) =>
       byUserAgent.has(e) ||
-      e.headerPatterns.some((p) => headerPatternMatches(p, sent, signatureAgent))
+      (byUserAgent.size === 0 &&
+        e.headerPatterns.some((p) => headerPatternMatches(p, sent, signatureAgent)))
   );
 }
 

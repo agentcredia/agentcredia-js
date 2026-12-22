@@ -440,6 +440,12 @@ const unrefTimer = (t: ReturnType<typeof setTimeout>) => {
  */
 export interface ClientPlatform {
   platform?: EdgePlatform;
+  /**
+   * The SDK's counts ride every send (plan 35 I1; D412, clarified building
+   * I1): set by the serverless wrappers, whose client is never closed and
+   * whose isolate may end within the minute. An edge platform implies it.
+   */
+  countsOnEverySend?: boolean;
 }
 
 /**
@@ -504,6 +510,7 @@ export function createClient(
           secretKey: config.secretKey,
           eventsUrl: config.eventsUrl,
           resultUrl: config.resultUrl,
+          tagFilesOrigin: config.tagFilesOrigin,
           fetch: namedFetch,
         });
   const limits = DEFAULT_ENVELOPE_LIMITS;
@@ -863,6 +870,11 @@ export function createClient(
     heldKept(block);
   };
   const countsIntervalMs = options.countsIntervalMs ?? 60_000;
+  // A long-running server's counts go at most every interval, on a batch or
+  // alone, and on close (plan 35 I1); an edge or serverless client's ride
+  // every send, since its isolate may end before the interval and is never
+  // closed (D412, clarified building I1).
+  const countsOnEverySend = inner.countsOnEverySend === true || inner.platform !== undefined;
   let pausedUntil: number | null = null;
   let lastReportAt = deps.now();
   const isPaused = () => {
@@ -886,13 +898,11 @@ export function createClient(
   async function drain(force: boolean): Promise<void> {
     while (!stats.stopped && !isPaused()) {
       const withEvents = queue.size > 0 && (force || queue.hasFullBatch());
+      const countsTime = closed || deps.now() - lastReportAt >= countsIntervalMs;
       // Counts alone go out at most every so often, and on close (G4).
-      const countsDue =
-        !withEvents &&
-        force &&
-        queue.size === 0 &&
-        (closed || deps.now() - lastReportAt >= countsIntervalMs);
-      const counts = report();
+      const countsDue = !withEvents && force && queue.size === 0 && countsTime;
+      // On a batch, at most every so often too (plan 35 I1), but on every send at the edge.
+      const counts = withEvents && !countsTime && !countsOnEverySend ? null : report();
       if (!withEvents && !(countsDue && counts)) {
         return;
       }

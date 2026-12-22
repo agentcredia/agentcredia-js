@@ -1,6 +1,6 @@
 {
   "name": "@agentcredia/server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Proof of Actor's server SDK for Node: sends each chosen request's facts to AgentCredia in the background, after the response has been sent.",
   "license": "MIT",
   "repository": {
